@@ -12,10 +12,10 @@ Http::run(function () {
             $value = trim((string)($in['value'] ?? ''));
             // Povoleny jsou běžné znaky klíčů (písmena, číslice, _ - . ~ + / =); mezery a konce řádků ne.
             if ($name === 'gemini_api_key' && !preg_match('/^[A-Za-z0-9_\-.~+\/=]{16,400}$/D', $value)) {
-                throw new InvalidArgumentException(
-                    'Klíč má neplatný tvar (' . strlen($value) . ' znaků). Zkontrolujte, že je zkopírovaný celý, '
-                    . 'bez mezer, uvozovek a konců řádků.'
-                );
+                throw new InvalidArgumentException(tr(
+                    'Klíč má neplatný tvar ({n} znaků). Zkontrolujte, že je zkopírovaný celý, bez mezer, uvozovek a konců řádků.',
+                    ['n' => strlen($value)]
+                ));
             }
             Secrets::set($name, $value);
         }

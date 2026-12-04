@@ -38,13 +38,28 @@ const NUM = { 1: 'jedna', 2: 'dvě', 3: 'tři', 4: 'čtyři', 5: 'pět', 6: 'še
   11: 'jedenáct', 12: 'dvanáct', 13: 'třináct', 14: 'čtrnáct', 15: 'patnáct', 16: 'šestnáct', 17: 'sedmnáct', 18: 'osmnáct',
   19: 'devatenáct', 20: 'dvacet', 30: 'třicet', 40: 'čtyřicet', 45: 'čtyřicet pět', 50: 'padesát', 60: 'šedesát', 90: 'devadesát', 120: 'sto dvacet' };
 const ORD = { 1: 'První', 2: 'Druhé', 3: 'Třetí', 4: 'Čtvrté', 5: 'Páté', 6: 'Šesté', 7: 'Sedmé', 8: 'Osmé', 9: 'Deváté', 10: 'Desáté' };
+const NUM_EN = { 1: 'one', 2: 'two', 3: 'three', 4: 'four', 5: 'five', 6: 'six', 7: 'seven', 8: 'eight', 9: 'nine', 10: 'ten',
+  11: 'eleven', 12: 'twelve', 13: 'thirteen', 14: 'fourteen', 15: 'fifteen', 16: 'sixteen', 17: 'seventeen', 18: 'eighteen',
+  19: 'nineteen', 20: 'twenty', 30: 'thirty', 40: 'forty', 45: 'forty-five', 50: 'fifty', 60: 'sixty', 90: 'ninety', 120: 'one hundred and twenty' };
+const ORD_EN = { 1: 'First', 2: 'Second', 3: 'Third', 4: 'Fourth', 5: 'Fifth', 6: 'Sixth', 7: 'Seventh', 8: 'Eighth', 9: 'Ninth', 10: 'Tenth' };
 
-/** „dvacet sekund“, „tři sekundy“ (správné skloňování) */
+/** Řadová číslovka před slovem „místo“: „První“, „11.“ / „First“, „11th“. */
+function rankWord(n) {
+  if (I18N.lang === 'en') return ORD_EN[n] || ordinalEn(n);
+  return ORD[n] || n + '.';
+}
+
+/** „dvacet sekund“, „tři sekundy“ (správné skloňování) / „twenty seconds“, „one second“ */
 function secondsText(n) {
+  if (I18N.lang === 'en') return (NUM_EN[n] || String(n)) + (n === 1 ? ' second' : ' seconds');
   return (NUM[n] || String(n)) + (n === 1 ? ' sekunda' : n >= 2 && n <= 4 ? ' sekundy' : ' sekund');
 }
-/** „Zbývá pět sekund.“ / „Zbývají tři sekundy.“ */
+/** „Zbývá pět sekund.“ / „Zbývají tři sekundy.“ / „Five seconds left.“ */
 function remainingPhrase(n) {
+  if (I18N.lang === 'en') {
+    const s = secondsText(n);
+    return s.charAt(0).toUpperCase() + s.slice(1) + ' left.';
+  }
   return (n >= 2 && n <= 4 ? 'Zbývají ' : 'Zbývá ') + secondsText(n) + '.';
 }
 
@@ -60,9 +75,9 @@ function timeCue(st, r) {
   let said = cuesSaid.get(q.index);
   if (!said) { said = new Set(); cuesSaid.set(q.index, said); }
   const cues = [
-    { id: 'half', cond: t.warn_half && limit >= 20000 && r <= limit / 2 && r > warn + 1500, text: 'Zbývá polovina času.' },
+    { id: 'half', cond: t.warn_half && limit >= 20000 && r <= limit / 2 && r > warn + 1500, text: tr('Zbývá polovina času.') },
     { id: 'warn', cond: t.read_countdown && limit >= warn + 2000 && r <= warn, text: remainingPhrase(Math.round(warn / 1000)) },
-    ...[3, 2, 1].map(n => ({ id: 'f' + n, cond: t.warn_final && limit >= warn + 2000 && n * 1000 < warn && r <= n * 1000, text: ({ 3: 'Tři.', 2: 'Dva.', 1: 'Jedna.' })[n] })),
+    ...[3, 2, 1].map(n => ({ id: 'f' + n, cond: t.warn_final && limit >= warn + 2000 && n * 1000 < warn && r <= n * 1000, text: ({ 3: tr('Tři.'), 2: tr('Dva.'), 1: tr('Jedna.') })[n] })),
   ];
   let text = null;
   for (const c of cues) {
@@ -76,46 +91,49 @@ function phrasesFor(st, ctx) {
   ctx = ctx || {};
   const t = st.tts, q = st.question, g = st.game;
   if (!t) return [];
-  const lbl = o => (g.letters ? CZ.letters[o.pos] + ': ' : '');
+  const W = words();   // skládání textů podle jazyka (tts.js)
+  const lbl = o => (g.letters ? W.letters[o.pos] + ': ' : '');
   const out = [];
   if (st.phase === 'question') {
-    if (ctx.first && t.say_start) out.push('Hra začíná, hodně štěstí!');
-    out.push((t.say_number ? 'Otázka číslo ' + (q.index + 1) + '. ' : '') + (t.say_type && q.type === 'poll' ? 'Anketa. ' : '') + q.text);
-    const multiNote = t.say_type && q.multi ? 'Může být více správných odpovědí.' : '';
+    if (ctx.first && t.say_start) out.push(tr('Hra začíná, hodně štěstí!'));
+    out.push((t.say_number ? tr('Otázka číslo {n}. ', { n: q.index + 1 }) : '') + (t.say_type && q.type === 'poll' ? tr('Anketa. ') : '') + q.text);
+    const multiNote = t.say_type && q.multi ? tr('Může být více správných odpovědí.') : '';
     if (t.read_options) {
-      if (q.type === 'truefalse') out.push('Pravda, nebo nepravda?');
-      else out.push((multiNote ? multiNote + ' ' : '') + 'Možnosti: ' + q.options.map(o => lbl(o) + o.text).join('. ') + '.');
+      if (q.type === 'truefalse') out.push(tr('Pravda, nebo nepravda?'));
+      else out.push((multiNote ? multiNote + ' ' : '') + tr('Možnosti: ') + q.options.map(o => lbl(o) + o.text).join('. ') + '.');
     } else if (multiNote) out.push(multiNote);
-    if (t.say_points && q.type !== 'poll' && q.points > 0) out.push('Za správnou odpověď je ' + CZ.points(q.points) + '.');
-    if (t.say_limit && q.time_limit > 0) out.push('Na odpověď máte ' + secondsText(q.time_limit) + '.');
+    if (t.say_points && q.type !== 'poll' && q.points > 0) out.push(tr('Za správnou odpověď je {points}.', { points: W.points(q.points) }));
+    if (t.say_limit && q.time_limit > 0) out.push(tr('Na odpověď máte {time}.', { time: secondsText(q.time_limit) }));
   } else if (st.phase === 'reveal') {
     const r = st.reveal;
-    if (ctx.timeUp && t.say_time_up) out.push('Čas vypršel.');
+    if (ctx.timeUp && t.say_time_up) out.push(tr('Čas vypršel.'));
     if (t.read_results) {
-      if (q.type === 'poll') out.push('Hlasování skončilo.');
+      if (q.type === 'poll') out.push(tr('Hlasování skončilo.'));
       else {
         const cor = q.options.filter(o => r.correct.includes(o.pos));
-        out.push((cor.length > 1 ? 'Správné odpovědi: ' : 'Správná odpověď: ') + cor.map(o => lbl(o) + o.text).join('. ') + '.');
+        out.push((cor.length > 1 ? tr('Správné odpovědi: ') : tr('Správná odpověď: ')) + cor.map(o => lbl(o) + o.text).join('. ') + '.');
       }
     }
     if (t.say_stats && r.counts && q.type !== 'poll' && !q.multi) {   // jen když smí moderátor rozložení vidět
       const total = r.counts.reduce((a, b) => a + b, 0);
       const ok = r.correct.reduce((a, p) => a + (r.counts[p] || 0), 0);
-      if (total > 0) out.push('Správných odpovědí: ' + ok + ' z ' + total + '.');
+      if (total > 0) out.push(tr('Správných odpovědí: {ok} z {total}.', { ok, total }));
     }
     if (t.say_explanation && r.explanation) out.push(r.explanation);
   } else if (st.phase === 'leaderboard' && t.read_leaderboard) {
     const top = (st.leaderboard || []).slice(0, t.lb_top || 3);
-    out.push((g.is_last ? 'Konečné pořadí. ' : 'Průběžné pořadí. ') + top.map(r =>
-      (ORD[r.rank] || r.rank + '.') + ' místo: ' + r.name + (t.say_scores ? ', ' + CZ.points(r.score) : '') + '.').join(' '));
+    out.push((g.is_last ? tr('Konečné pořadí. ') : tr('Průběžné pořadí. ')) + top.map(r =>
+      tr('{rank} místo: {name}', { rank: rankWord(r.rank), name: r.name }) + (t.say_scores ? ', ' + W.points(r.score) : '') + '.').join(' '));
   } else if (st.phase === 'finished' && t.say_winner) {
     const lb = st.leaderboard || [];
     const win = lb.filter(r => r.rank === 1);
     if (win.length) {
-      out.push('Konec hry. ' + (win.length > 1 ? 'Vítězi jsou ' : 'Vítězem je ') + CZ.join(win.map(r => r.name)) + (t.say_scores ? ', ' + CZ.points(win[0].score) : '') + '.');
+      const names = W.join(win.map(r => r.name));
+      const each = I18N.lang === 'en' && win.length > 1 ? ' each' : '';
+      out.push((win.length > 1 ? tr('Konec hry. Vítězi jsou {names}', { names }) : tr('Konec hry. Vítězem je {names}', { names })) + (t.say_scores ? ', ' + W.points(win[0].score) + each : '') + '.');
       const sec = lb.filter(r => r.rank === 2), thr = lb.filter(r => r.rank === 3);
-      if (sec.length) out.push('Druhé místo: ' + CZ.join(sec.map(r => r.name)) + '.');
-      if (thr.length) out.push('Třetí místo: ' + CZ.join(thr.map(r => r.name)) + '.');
+      if (sec.length) out.push(tr('Druhé místo: {names}.', { names: W.join(sec.map(r => r.name)) }));
+      if (thr.length) out.push(tr('Třetí místo: {names}.', { names: W.join(thr.map(r => r.name)) }));
     }
   }
   return out;
@@ -165,7 +183,7 @@ function handleSpeech(st) {
 /** Hlášení pauzy a pokračování. */
 function handlePause(st) {
   if (prevPaused !== null && st.paused !== prevPaused && st.tts && st.tts.say_pause) {
-    Speech.say(st.paused ? 'Hra je pozastavena.' : 'Pokračujeme.');
+    Speech.say(st.paused ? tr('Hra je pozastavena.') : tr('Pokračujeme.'));
   }
   prevPaused = st.paused;
 }
@@ -207,10 +225,10 @@ function repeatSpeech() {
 function ttsButtons(st) {
   if (!st.tts) return [];
   const out = [];
-  if (Speech.on || st.mode === 'voice') out.push(btn('🔁 Zopakovat', repeatSpeech, 'sec'));
-  out.push(btn(Speech.on ? '🔊 Hlas zapnut' : '🔇 Hlas vypnut', () => { Speech.setOn(!Speech.on); if (last) render(last); }, 'sec'));
-  if (st.beep && st.beep.enabled) out.push(btn(beepOn() ? '🔔 Pípání zapnuto' : '🔕 Pípání vypnuto', () => { beepSet(!beepOn()); Beeper.unlock(); if (last) render(last); }, 'sec'));
-  if (st.phase === 'question' && st.question.reading) out.push(btn('Přeskočit čtení ▶', () => control('tts_done'), 'sec'));
+  if (Speech.on || st.mode === 'voice') out.push(btn(tr('🔁 Zopakovat'), repeatSpeech, 'sec'));
+  out.push(btn(Speech.on ? tr('🔊 Hlas zapnut') : tr('🔇 Hlas vypnut'), () => { Speech.setOn(!Speech.on); if (last) render(last); }, 'sec'));
+  if (st.beep && st.beep.enabled) out.push(btn(beepOn() ? tr('🔔 Pípání zapnuto') : tr('🔕 Pípání vypnuto'), () => { beepSet(!beepOn()); Beeper.unlock(); if (last) render(last); }, 'sec'));
+  if (st.phase === 'question' && st.question.reading) out.push(btn(tr('Přeskočit čtení ▶'), () => control('tts_done'), 'sec'));
   return out;
 }
 
@@ -219,46 +237,46 @@ function shell(st, content, controls) {
   const g = st.game;
   document.body.classList.toggle('voice', st.mode === 'voice');
   put($app,
-    !connOk ? h('div', { class: 'banner conn' }, 'Spojení se serverem ztraceno, zkouším znovu…') : null,
-    st.paused ? h('div', { class: 'banner' }, '⏸ Hra je pozastavená') : null,
+    !connOk ? h('div', { class: 'banner conn' }, tr('Spojení se serverem ztraceno, zkouším znovu…')) : null,
+    st.paused ? h('div', { class: 'banner' }, tr('⏸ Hra je pozastavená')) : null,
     Speech.on && Speech.blocked
-      ? h('div', { class: 'banner' }, 'Prohlížeč zablokoval hlas. ', h('button', { class: 'pill', style: 'border:0;color:#fff;cursor:pointer', onclick: () => { render(last); repeatSpeech(); } }, '🔊 Povolit hlas'))
+      ? h('div', { class: 'banner' }, tr('Prohlížeč zablokoval hlas. '), h('button', { class: 'pill', style: 'border:0;color:#fff;cursor:pointer', onclick: () => { render(last); repeatSpeech(); } }, tr('🔊 Povolit hlas')))
       : null,
     Speech.lastError
-      ? h('div', { class: 'banner conn' }, 'Gemini TTS nefunguje: ' + Speech.lastError)
+      ? h('div', { class: 'banner conn' }, tr('Gemini TTS nefunguje: {error}', { error: Speech.lastError }))
       : null,
     st.beep && st.beep.enabled && beepOn() && !(Beeper.ctx && Beeper.ctx.state === 'running')
-      ? h('div', { class: 'banner' }, 'Prohlížeč zatím nepovolil zvuk pípání. ', h('button', { class: 'pill', style: 'border:0;color:#fff;cursor:pointer', onclick: () => { Beeper.unlock(); if (last) render(last); } }, '🔔 Povolit zvuk'))
+      ? h('div', { class: 'banner' }, tr('Prohlížeč zatím nepovolil zvuk pípání. '), h('button', { class: 'pill', style: 'border:0;color:#fff;cursor:pointer', onclick: () => { Beeper.unlock(); if (last) render(last); } }, tr('🔔 Povolit zvuk')))
       : null,
-    Speech.on && st.tts && Speech.supported() && !Speech.czechVoice() && !st.tts.gemini
-      ? h('div', { class: 'banner' }, 'Toto zařízení nemá český hlas, čtení bude znít špatně. Nainstalujte český hlas v systému, nebo zapněte záložní Gemini TTS v nastavení.')
+    Speech.on && st.tts && Speech.supported() && !Speech.langVoice() && !st.tts.gemini
+      ? h('div', { class: 'banner' }, tr('Toto zařízení nemá český hlas, čtení bude znít špatně. Nainstalujte český hlas v systému, nebo zapněte záložní Gemini TTS v nastavení.'))
       : null,
     h('div', { class: 'h-wrap' },
       h('div', { class: 'h-top' },
-        h('div', { class: 'title' }, cfg.logo ? h('img', { class: 'logo-sm', src: '../' + cfg.logo, alt: '' }) : null, cfg.logo ? (g.title || '') : (cfg.app_name || 'Kvíz') + (g.title ? ' – ' + g.title : '')),
+        h('div', { class: 'title' }, cfg.logo ? h('img', { class: 'logo-sm', src: '../' + cfg.logo, alt: '' }) : null, cfg.logo ? (g.title || '') : (cfg.app_name || tr('Kvíz')) + (g.title ? ' – ' + g.title : '')),
         h('div', { class: 'row' },
           h('span', { class: 'pill' }, 'PIN ' + g.pin), ' ',
           h('span', { class: 'pill' }, '👥 ' + g.players_count),
-          ' ', h('button', { class: 'pill', style: 'border:0;color:#fff', title: 'Celá obrazovka', onclick: () => {
+          ' ', h('button', { class: 'pill', style: 'border:0;color:#fff', title: tr('Celá obrazovka'), onclick: () => {
             if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => {});
           } }, '⛶'))),
       h('div', { class: 'h-main' }, content)),
-    h('div', { class: 'h-ctl' }, controls || [], st.phase !== 'finished' ? btn('📋 Pravidla', openRules, 'sec') : null, ttsButtons(st)));
+    h('div', { class: 'h-ctl' }, controls || [], st.phase !== 'finished' ? btn(tr('📋 Pravidla'), openRules, 'sec') : null, ttsButtons(st)));
 }
 
 const btn = (label, fn, cls, disabled) => h('button', { class: cls || '', disabled: !!disabled, onclick: fn }, label);
 
 function csvButton(primary) {
-  return btn('⬇ Výsledky (CSV)', () => {
+  return btn(tr('⬇ Výsledky (CSV)'), () => {
     location.href = '../api/host_export.php?pin=' + encodeURIComponent(PIN) + '&key=' + encodeURIComponent(KEY);
   }, primary ? '' : 'sec');
 }
 
 function endButton() {
-  return btn('Ukončit hru', () => { if (confirm('Opravdu ukončit hru?')) control('finish'); }, 'sec');
+  return btn(tr('Ukončit hru'), () => { if (confirm(tr('Opravdu ukončit hru?'))) control('finish'); }, 'sec');
 }
 function pauseButton(st) {
-  return btn(st.paused ? '▶ Pokračovat' : '⏸ Pauza', () => control(st.paused ? 'resume' : 'pause'), 'sec');
+  return btn(st.paused ? tr('▶ Pokračovat') : tr('⏸ Pauza'), () => control(st.paused ? 'resume' : 'pause'), 'sec');
 }
 
 /* ---------- fáze ---------- */
@@ -279,12 +297,12 @@ function viewLobby(st) {
   shell(st,
     h('div', { class: 'h-lobby' }, qrBox,
       h('div', {},
-        h('div', { class: 'big', style: 'margin-bottom:.8rem' }, '📱 Naskenuj QR kód nebo zadej PIN'),
+        h('div', { class: 'big', style: 'margin-bottom:.8rem' }, tr('📱 Naskenuj QR kód nebo zadej PIN')),
         players.length
           ? h('div', { class: 'chips' }, players.map(p => h('span', { class: 'chip' }, avatar(p.name, 'sm'), p.name,
-              h('button', { title: 'Vyhodit hráče', onclick: () => confirm('Vyhodit hráče „' + p.name + '“?') && control('kick', { player_id: p.id }) }, '✕'))))
-          : h('div', { style: 'opacity:.95' }, '⏳ Zatím se nikdo nepřipojil…'))),
-    [btn('▶ Start hry', () => control('start'), '', players.length < 1), endButton()]);
+              h('button', { title: tr('Vyhodit hráče'), onclick: () => confirm(tr('Vyhodit hráče „{name}“?', { name: p.name })) && control('kick', { player_id: p.id }) }, '✕'))))
+          : h('div', { style: 'opacity:.95' }, tr('⏳ Zatím se nikdo nepřipojil…')))),
+    [btn(tr('▶ Start hry'), () => control('start'), '', players.length < 1), endButton()]);
 }
 
 function tilesFor(q, r, counts) {
@@ -298,7 +316,7 @@ function tilesFor(q, r, counts) {
     const who = votes ? votes.filter(v => v.choice.includes(o.pos)).map(v => v.name).join(', ') : '';
     return h('div', { class: 'tile c' + o.pos + (ok ? ' ok' : '') + (dim ? ' dim' : '') },
       h('span', { class: 'shape' }, SHAPES[o.pos]),
-      last && last.game && last.game.letters ? h('span', { class: 'letter' }, CZ.letters[o.pos]) : null,
+      last && last.game && last.game.letters ? h('span', { class: 'letter' }, words().letters[o.pos]) : null,
       h('span', { class: 'tx' }, o.text, who ? h('span', { class: 'who' }, who) : null),
       c !== null ? h('span', { class: 'cnt' }, c) : null,
       c !== null && total > 0 ? h('span', { class: 'bar', style: 'width:' + Math.round(100 * c / total) + '%' }) : null);
@@ -312,13 +330,13 @@ function viewQuestion(st) {
   shell(st,
     h('div', {},
       h('div', { class: 'row', style: 'display:flex;justify-content:space-between;align-items:center' },
-        h('span', { class: 'pill' }, '❓ ' + (q.index + 1) + ' / ' + q.total + (q.type === 'poll' ? ' · anketa' : ' · ⭐ ' + q.points)),
-        (hasLimit || waitMs(q) > 0) ? timer : h('span', { class: 'pill' }, '∞ bez limitu'),
+        h('span', { class: 'pill' }, '❓ ' + (q.index + 1) + ' / ' + q.total + (q.type === 'poll' ? tr(' · anketa') : ' · ⭐ ' + q.points)),
+        (hasLimit || waitMs(q) > 0) ? timer : h('span', { class: 'pill' }, tr('∞ bez limitu')),
         h('span', { class: 'pill gold' }, '✍ ' + q.answered_count + ' / ' + g.players_count)),
       h('div', { class: 'h-q' }, q.text),
       q.image ? h('img', { class: 'qimg', style: 'max-height:32vh', src: '../api/media.php?f=' + encodeURIComponent(q.image), alt: '' }) : null,
       tilesFor(q, null, q.counts)),
-    [pauseButton(st), btn('Ukončit otázku ▶', () => control('next')), endButton()]);
+    [pauseButton(st), btn(tr('Ukončit otázku ▶'), () => control('next')), endButton()]);
   stopTimer = every(200, () => {
     if (q.reading) { timer.textContent = '🔊'; return; }
     const w = st.paused ? 0 : waitMs(q);
@@ -344,8 +362,8 @@ function viewReveal(st) {
       h('div', { class: 'h-q' }, q.text),
       tilesFor(q, r, r.counts),
       r.explanation ? h('div', { class: 'expl', style: 'margin:1rem auto;max-width:50rem' }, r.explanation) : null,
-      st.game.auto_advance ? h('p', { style: 'text-align:center;opacity:.8' }, 'Automatický postup je zapnutý.') : null),
-    [pauseButton(st), btn(st.game.lb_next ? 'Žebříček ▶' : (st.game.is_last ? 'Konec hry ▶' : 'Další otázka ▶'), () => control('next')), endButton()]);
+      st.game.auto_advance ? h('p', { style: 'text-align:center;opacity:.8' }, tr('Automatický postup je zapnutý.')) : null),
+    [pauseButton(st), btn(st.game.lb_next ? tr('Žebříček ▶') : (st.game.is_last ? tr('Konec hry ▶') : tr('Další otázka ▶')), () => control('next')), endButton()]);
 }
 
 function podium(lb) {
@@ -370,18 +388,18 @@ function restList(lb, from) {
 function viewBoard(st) {
   const isLast = st.game.is_last;
   shell(st,
-    h('div', {}, h('div', { class: 'h-q' }, isLast ? '🏁 Konečné pořadí' : '📊 Průběžné pořadí'), podium(st.leaderboard), restList(st.leaderboard, 12)),
-    [pauseButton(st), btn(isLast ? 'Ukončit hru ▶' : 'Další otázka ▶', () => control('next')), csvButton(), isLast ? null : endButton()]);
+    h('div', {}, h('div', { class: 'h-q' }, isLast ? tr('🏁 Konečné pořadí') : tr('📊 Průběžné pořadí')), podium(st.leaderboard), restList(st.leaderboard, 12)),
+    [pauseButton(st), btn(isLast ? tr('Ukončit hru ▶') : tr('Další otázka ▶'), () => control('next')), csvButton(), isLast ? null : endButton()]);
 }
 
 function viewFinished(st) {
   const res = st.question_results || [];
   shell(st,
-    h('div', {}, confetti(70), h('div', { class: 'h-q' }, '🏆 Konec hry!'), podium(st.leaderboard), restList(st.leaderboard, 40),
-      res.length ? h('details', { class: 'summary' }, h('summary', {}, 'Rozložení odpovědí po otázkách'),
+    h('div', {}, confetti(70), h('div', { class: 'h-q' }, tr('🏆 Konec hry!')), podium(st.leaderboard), restList(st.leaderboard, 40),
+      res.length ? h('details', { class: 'summary' }, h('summary', {}, tr('Rozložení odpovědí po otázkách')),
         res.map(x => h('div', { class: 'qs' }, h('strong', {}, (x.index + 1) + '. ' + x.text),
           x.options.map((o, i) => h('div', { class: 'o' + (o.correct ? ' ok' : '') }, SHAPES[i] + ' ' + o.text + (o.correct ? ' ✔' : ''), o.count !== null ? ' — ' + o.count : ''))))) : null),
-    [csvButton(true), btn('Zpět do administrace', () => { location.href = '../admin/'; }, 'sec')]);
+    [csvButton(true), btn(tr('Zpět do administrace'), () => { location.href = '../admin/'; }, 'sec')]);
 }
 
 let lastScreen = null;
@@ -447,43 +465,45 @@ async function openRules() {
 }
 
 async function drawRules(bg) {
-  put(bg, h('div', { class: 'modal' }, h('div', { class: 'body' }, 'Načítám pravidla…')));
+  put(bg, h('div', { class: 'modal' }, h('div', { class: 'body' }, tr('Načítám pravidla…'))));
   let data;
   try {
     const r = await fetch('../api/host_rules.php?pin=' + encodeURIComponent(PIN) + '&key=' + encodeURIComponent(KEY), { cache: 'no-store' });
     data = await r.json();
-    if (!r.ok) throw new Error(data.message || 'Chyba ' + r.status);
+    if (!r.ok) throw new Error(data.message || tr('Chyba {status}', { status: r.status }));
   } catch (e) {
-    put(bg, h('div', { class: 'modal' }, h('div', { class: 'body' }, 'Pravidla se nepodařilo načíst: ' + e.message),
-      h('div', { class: 'foot' }, btn('Zavřít', closeRules, 'sec'))));
+    put(bg, h('div', { class: 'modal' }, h('div', { class: 'body' }, tr('Pravidla se nepodařilo načíst: {error}', { error: e.message })),
+      h('div', { class: 'foot' }, btn(tr('Zavřít'), closeRules, 'sec'))));
     return;
   }
   const edits = {};
   const rows = ruleGroups(data.defs, data.values, (d, val) => data.editable && !d.locked
     ? ruleControl(d, val, v => { edits[d.key] = v; })
-    : h('span', { class: 'rv' }, ruleText(d, val) + (d.locked && data.editable ? ' (za hry nejde změnit)' : '')));
+    : h('span', { class: 'rv' }, ruleText(d, val) + (d.locked && data.editable ? tr(' (za hry nejde změnit)') : '')));
   put(bg, h('div', { class: 'modal' },
     h('div', { class: 'body' },
-      h('h2', {}, '📋 Pravidla hry'),
+      h('h2', {}, tr('📋 Pravidla hry')),
       data.editable
-        ? h('p', { class: 'note' }, data.phase === 'lobby' ? 'Hra ještě nezačala – pravidla můžete upravit. Platí jen pro tuto hru.' : 'Hra je pozastavená – pravidla můžete upravit, změny platí od teď. Časový limit a body se změní od další otázky (jen u otázek bez vlastní hodnoty). Platí jen pro tuto hru.')
-        : h('p', { class: 'note' }, 'Pravidla jde měnit v čekárně před startem, nebo po stisknutí Pauza.'),
+        ? h('p', { class: 'note' }, data.phase === 'lobby' ? tr('Hra ještě nezačala – pravidla můžete upravit. Platí jen pro tuto hru.') : tr('Hra je pozastavená – pravidla můžete upravit, změny platí od teď. Časový limit a body se změní od další otázky (jen u otázek bez vlastní hodnoty). Platí jen pro tuto hru.'))
+        : h('p', { class: 'note' }, tr('Pravidla jde měnit v čekárně před startem, nebo po stisknutí Pauza.')),
       rows),
     h('div', { class: 'foot' },
-      data.editable ? btn('Uložit pravidla', async () => {
+      data.editable ? btn(tr('Uložit pravidla'), async () => {
         if (!Object.keys(edits).length) { closeRules(); return; }
         const r = await postJson('../api/host_rules.php', { pin: PIN, key: KEY, values: edits });
         if (!r.ok) { alert(r.message); return; }
         closeRules();
         if (transport) transport.poke();
-      }) : (data.phase !== 'finished' ? btn('⏸ Pozastavit a upravit', async () => { await control('pause'); await drawRules(bg); }) : null),
-      btn('Zavřít', closeRules, 'sec'))));
+      }) : (data.phase !== 'finished' ? btn(tr('⏸ Pozastavit a upravit'), async () => { await control('pause'); await drawRules(bg); }) : null),
+      btn(tr('Zavřít'), closeRules, 'sec'))));
 }
 /* ---------- start ---------- */
 (async () => {
   if (!/^\d{4,8}$/.test(PIN) || !KEY) {
+    await initI18n('../');   // jazyk je potřeba i pro tuto chybovou obrazovku
+    document.title = pageTitle();
     $app.replaceChildren(h('div', { class: 'p-wrap' }, h('div', { class: 'card', style: 'margin:3rem auto;max-width:30rem' },
-      h('h1', {}, 'Chybí údaje o hře'), h('p', {}, 'Otevřete tuto stránku z administrace tlačítkem u spuštěné hry.'))));
+      h('h1', {}, tr('Chybí údaje o hře')), h('p', {}, tr('Otevřete tuto stránku z administrace tlačítkem u spuštěné hry.')))));
     return;
   }
   cfg = await loadConfig('../');
@@ -499,7 +519,7 @@ async function drawRules(bg) {
     onStatus: ok => { if (ok !== connOk) { connOk = ok; if (last) render(last); } },
     onFatal: (status, d) => {
       $app.replaceChildren(h('div', { class: 'p-wrap' }, h('div', { class: 'card', style: 'margin:3rem auto;max-width:30rem' },
-        h('h1', {}, 'Hru se nepodařilo otevřít'), h('p', {}, (d && d.message) || 'Chyba ' + status))));
+        h('h1', {}, tr('Hru se nepodařilo otevřít')), h('p', {}, (d && d.message) || tr('Chyba {status}', { status })))));
     },
   });
   transport.start();

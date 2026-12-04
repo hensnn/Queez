@@ -27,6 +27,6 @@ final class Assets
             $t = max($t, (int)filemtime($f));
             $size += (int)filesize($f);
         }
-        return self::$build = dechex($t) . '-' . dechex($size);
+        return self::$build = dechex($t) . '-' . dechex($size) . '-' . I18n::lang();   // i změna jazyka obnoví otevřené stránky
     }
 }

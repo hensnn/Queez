@@ -7,7 +7,7 @@ if (Http::method() === 'GET' && isset($_GET['backup'])) {
     $tmp = (string)cfg('data_dir', ROOT . '/data') . '/backup-' . bin2hex(random_bytes(6)) . '.sqlite';
     Db::pdo()->exec("VACUUM INTO '" . str_replace("'", "''", $tmp) . "'");
     header('Content-Type: application/octet-stream');
-    header('Content-Disposition: attachment; filename="kviz-zaloha-' . date('Ymd-His') . '.sqlite"');
+    header('Content-Disposition: attachment; filename="' . tr('kviz-zaloha') . '-' . date('Ymd-His') . '.sqlite"');
     header('Content-Length: ' . filesize($tmp));
     readfile($tmp);
     unlink($tmp);
@@ -19,7 +19,7 @@ Http::run(function () {
     if (Http::method() === 'POST' && !empty($_FILES['backup'])) {   // obnova ze zálohy (multipart)
         $f = $_FILES['backup'];
         if (($f['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
-            throw new InvalidArgumentException('Soubor se nepodařilo nahrát (zkontrolujte limit velikosti uploadu).');
+            throw new InvalidArgumentException(tr('Soubor se nepodařilo nahrát (zkontrolujte limit velikosti uploadu).'));
         }
         $safety = Db::restore($f['tmp_name']);
         return ['restored' => true, 'safety_copy' => basename($safety)];
@@ -30,5 +30,5 @@ Http::run(function () {
         $n = Db::exec('DELETE FROM games WHERE created_at < ?', [time() - $days * 86400]);
         return ['deleted' => $n];
     }
-    throw new InvalidArgumentException('Neznámá akce.');
+    throw new InvalidArgumentException(tr('Neznámá akce.'));
 });

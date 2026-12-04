@@ -3,7 +3,7 @@
 # Kvíz – kvízová aplikace pro hraní s přáteli (PHP + SQLite)
 
 Webová kvízová hra ve stylu Kahoot. Na velké obrazovce (nebo jen z mobilu v hlasovém režimu) běží hra,
-hráči odpovídají na svých telefonech. Celé rozhraní je česky.
+hráči odpovídají na svých telefonech. Rozhraní je česky, volitelně anglicky.
 
 - **Backend:** PHP 8.2+ (php-fpm), SQLite. Žádný framework, žádný Composer, žádný build.
 - **Frontend:** čisté HTML, CSS a JavaScript, nic se nenačítá z CDN.
@@ -178,6 +178,12 @@ Když něco nejde, podívejte se do `/var/www/kviz/logs/error.log` (kapitola 9).
 3. Moderátor klikne na **Start hry** a dál hru ovládá tlačítky (nebo klávesou Enter / mezerník).
 4. Odkaz na obrazovku moderátora obsahuje tajný klíč. Najdete ho v adminu v části **Hry** (tlačítko Otevřít), takže ho lze otevřít i na jiném zařízení. **Nikomu ho neposílejte.**
 
+### Jazyk aplikace / App language
+
+V **Nastavení → Obecné → Jazyk / Language** přepnete celou aplikaci mezi češtinou (výchozí) a angličtinou: telefony hráčů, obrazovku moderátora, administraci, hlášky, popisy nastavení, hlasatele (použije anglický hlas zařízení) i generování otázek (otázky vzniknou anglicky). Otevřené stránky hráčů a moderátora se po přepnutí samy obnoví. **Texty vašich kvízů se nepřekládají** a vlastní upravený prompt pro Gemini zůstane tak, jak jste ho napsali.
+
+*To switch the whole app to English, open Settings (Nastavení) → General (Obecné) and set “Jazyk / Language” to English.*
+
 ### Pravidla hry a nastavení
 
 Každou hru lze přizpůsobit. Nastavení má tři úrovně: **globální** (Nastavení → Hra), **kvíz** (u kvízu políčko „přepsat“) a **konkrétní hra** (při spuštění). Nastavení jsou v zabalovacích oddílech (kategorie → podkategorie) s tlačítky „Rozbalit vše / Sbalit vše“.
@@ -323,6 +329,8 @@ Použité součásti třetích stran:
 - Písmo Nunito `public/assets/fonts/` – SIL Open Font License 1.1.
 
 Ukázkový kvíz k importu (Admin → Kvízy → Import JSON): `examples/kviz-hospodsky-vseobecny.json`.
+
+Obrázky (logo i obrázky k otázkám) se při nahrávání v administraci samy zmenší, aby se hráčům na telefonu rychle načítaly. Už dříve nahraný velký obrázek stačí nahrát znovu.
 
 ## Licence
 

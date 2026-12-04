@@ -51,13 +51,13 @@ final class Auth
         $bucket = 'login:' . $ip;
         $max = (int)cfg('login_max_attempts', 5);
         if (RateLimit::count($bucket, self::LOGIN_WINDOW) >= $max) {
-            Http::fail(429, 'rate_limit', 'Příliš mnoho pokusů. Zkuste to za 15 minut.');
+            Http::fail(429, 'rate_limit', tr('Příliš mnoho pokusů. Zkuste to za 15 minut.'));
         }
         $hash = (string)cfg('admin_password_hash', '');
         if ($hash === '' || !password_verify($password, $hash)) {
             RateLimit::hit($bucket, self::LOGIN_WINDOW);
             usleep(600000);
-            Http::fail(401, 'bad_password', 'Nesprávné heslo.');
+            Http::fail(401, 'bad_password', tr('Nesprávné heslo.'));
         }
         self::start();
         session_regenerate_id(true);
@@ -82,13 +82,13 @@ final class Auth
         self::start();
         if (empty($_SESSION['admin']) || !self::fresh()) {
             session_write_close();
-            Http::fail(401, 'unauthorized', 'Přihlaste se.');
+            Http::fail(401, 'unauthorized', tr('Přihlaste se.'));
         }
         if (Http::method() !== 'GET') {
             $t = (string)($_SERVER['HTTP_X_CSRF_TOKEN'] ?? '');
             if (!hash_equals((string)($_SESSION['csrf'] ?? ''), $t)) {
                 session_write_close();
-                Http::fail(403, 'csrf', 'Neplatný bezpečnostní token, obnovte stránku.');
+                Http::fail(403, 'csrf', tr('Neplatný bezpečnostní token, obnovte stránku.'));
             }
         }
         $_SESSION['t'] = time();

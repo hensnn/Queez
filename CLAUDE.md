@@ -1,6 +1,6 @@
 # CLAUDE.md – průvodce projektem pro vývoj
 
-Kvízová webová aplikace ve stylu Kahoot (hospoda / přátelé / firemní školení). Celé UI je **česky**.
+Kvízová webová aplikace ve stylu Kahoot (hospoda / přátelé / firemní školení). Zdrojový jazyk UI je **čeština**, volitelně angličtina (viz „Jazyky“).
 Server–klient, **PHP 8.2+ (php-fpm) + SQLite**, vanilla JS, žádný framework, žádný build, žádné CDN.
 Tento soubor je určen pro každého (člověka i Claude), kdo na projektu pokračuje. Uživatel je **laik**: odpovídej česky,
 postupy na serveru piš po jednotlivých krocích a příkazy dávej do samostatných bloků.
@@ -30,7 +30,7 @@ php tests/run.php --url=http://127.0.0.1:8000 --password=testovaci-heslo      # 
 php tools/loadtest.php --url=http://127.0.0.1:8000 --password=... --players=24  # zátěž: všichni hráči pollují naráz
 ```
 
-- `tests/run.php` si vytvoří dočasný kvíz a hry a na konci je smaže. Spouštějte jen proti vývojové instalaci. Stav k poslednímu commitu: **107 kontrol, 0 chyb** (běží ~1,5 min, protože část testů čeká na časovače). Nový test patří do sekce podle tématu (`ok('popis', podmínka)`); pomocníci `newGame()`, `join_()`, `host()`, `hostState()`, `answer()`, `v()` jsou na začátku souboru.
+- `tests/run.php` si vytvoří dočasný kvíz a hry a na konci je smaže. Spouštějte jen proti vývojové instalaci. Stav k poslednímu commitu: **121 kontrol, 0 chyb** (běží ~1,5 min, protože část testů čeká na časovače). Nový test patří do sekce podle tématu (`ok('popis', podmínka)`); pomocníci `newGame()`, `join_()`, `host()`, `hostState()`, `answer()`, `v()` jsou na začátku souboru.
 - Zátěžový test s 24 hráči na vestavěném `php -S` slouží jen jako kontrola správnosti (v poslední kontrole p95 ≈ 130 ms, 0 chyb); výkon se posuzuje na PHP-FPM.
 - Gemini jde testovat bez klíče: `php -S 127.0.0.1:8001 tests/fake_gemini.php` a do `config.php` přidejte `'gemini_base_url' => 'http://127.0.0.1:8001'`
   (v adminu uložte libovolný klíč; chování podle začátku klíče je popsané v záhlaví `tests/fake_gemini.php`, vrací i záměrně vadné otázky a audio pro TTS).
@@ -66,7 +66,7 @@ deploy/ tools/ tests/ docs/ (docs/img/ = logo aplikace (logo.png) a snímky obra
 | `Auth` | admin session, CSRF (`X-CSRF-Token`), limit pokusů o přihlášení |
 | `Settings` | **definice všech nastavení na jednom místě** (`DEFS`), uložení, validace, kvízové přepisy |
 | `Defaults` | výchozí kategorie a nabídka podkategorií pro generování |
-| `Media` | upload obrázků (jpg/png/webp, kontrola MIME) |
+| `Media` | upload obrázků (jpg/png/webp, kontrola MIME); velké obrázky zmenšuje už prohlížeč před nahráním (`shrinkImage()` v `admin.js`: logo 1000 px, obrázek k otázce 1600 px nejdelší strana; server GD nepotřebuje). Dříve nahrané obrázky se nemění. |
 | `Quiz` | CRUD kvízu, validace otázek (`cleanQuestion`), export/import JSON (`kviz-v1`) |
 | `Game` | **jádro hry** (stavový automat, hráči, odpovědi, filtrace stavu podle role) |
 | `Scoring` | výpočet bodů (jediné místo) |
@@ -146,9 +146,18 @@ Vzorec je popsán uživateli v Nastavení → Hra (`Settings::tabs()`), při zm�
 - Animace „vyskočení“ se spouští jen při změně obrazovky (třída `still` na `#app`), jinak by blikaly při každém pollu.
 - **Pozor na pořadí:** odpočet hráče se zastavuje funkcí `stopTick()` v `render()` **před** vytvořením obrazovky (obrazovka si spouští vlastní interval).
 
+## Jazyky (čeština / angličtina)
+
+- Nastavení `language` (`cs` výchozí, `en`; záložka Obecné, globální, obnovením výchozích hodnot se nemění). Zdrojem je čeština: **každý nový text pro uživatele se píše jako `tr('Český text')`** (proměnné `{jmeno}`, klíč vždy doslovný řetězec) a doplní se anglický překlad do slovníku:
+  `src/lang/en.php` (server, `I18n` + globální `tr()`), `public/assets/lang-en-game.js` (hráč, moderátor), `public/assets/lang-en-admin.js` (administrace); mechanismus v klientu je `public/assets/i18n.js`.
+- Nevolejte `tr()` při načtení skriptu (jazyk ještě není znám) ani během migrace DB (`I18n::lang()` čte DB). Uživatelský obsah (kvízy, jména, vlastní kategorie) se nepřekládá.
+- Definice nastavení v `Settings::defs()` zůstávají česky a překládají se až na výstupu (`forAdmin()`, `Game::rules()`); každý nový popisek / nápověda / volba potřebuje záznam v `en.php` – hlídá to integrační test (sekce „Anglický jazyk“). Výchozí kategorie se překládají jen při zobrazení.
+- V angličtině: výchozí šablona promptu a jazyk generování jsou anglické, hlasatel (`phrasesFor`) má anglické věty a `tts.js` vybírá anglický hlas. Jazyk je součástí `Assets::build()`, takže se otevřené stránky po přepnutí samy obnoví.
+- `php tests/i18n_check.php` zkontroluje, že všechny literální klíče `tr()` mají překlad (nepotřebuje server).
+
 ## Postup změny (osvědčený)
 
-1. Úprava → `php -l` na změněných `.php`, `node --check` na změněných `.js`.
+1. Úprava → `php -l` na změněných `.php`, `node --check` na změněných `.js`, `php tests/i18n_check.php` (nesmí chybět žádný překlad).
 2. Lokální server `php -S 127.0.0.1:8000 -t public` + `php tests/run.php …` (musí projít vše), v prohlížeči zkontrolovat změněné obrazovky (hráč, moderátor, admin).
 3. Nové nastavení: jen do `Settings::defs()` (+ případně `GAME_GROUPS`); nové chování do `Game`; nový test do `tests/run.php`; popis do tohoto souboru (a do README, jde-li o věc, kterou uživatel ovládá).
 4. Sken citlivých údajů (viz Konvence), commit jako `hensnn`, push až po souhlasu uživatele, pak na serveru `git pull --ff-only`.

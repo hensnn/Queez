@@ -56,10 +56,10 @@ final class Game
     {
         $g = self::byPin($pin);
         if (!$g) {
-            Http::fail(404, 'no_game', 'Hra neexistuje.');
+            Http::fail(404, 'no_game', tr('Hra neexistuje.'));
         }
         if ($token === '' || !hash_equals($g['host_token'], $token)) {
-            Http::fail(403, 'bad_key', 'Neplatný klíč moderátora.');
+            Http::fail(403, 'bad_key', tr('Neplatný klíč moderátora.'));
         }
         return $g;
     }
@@ -70,7 +70,7 @@ final class Game
     {
         $quiz = Quiz::get($quizId);
         if (!$quiz || !$quiz['questions']) {
-            throw new InvalidArgumentException('Kvíz neexistuje nebo nemá žádné otázky.');
+            throw new InvalidArgumentException(tr('Kvíz neexistuje nebo nemá žádné otázky.'));
         }
         if (!in_array($mode, ['screen', 'voice'], true)) {
             $mode = 'screen';
@@ -137,23 +137,23 @@ final class Game
         $name = preg_replace('/\s+/u', ' ', trim($rawName)) ?? '';
         $len = mb_strlen($name);
         if ($len < 1 || $len > self::NAME_MAX) {
-            throw new InvalidArgumentException('Jméno musí mít 1 až ' . self::NAME_MAX . ' znaků.');
+            throw new InvalidArgumentException(tr('Jméno musí mít 1 až {max} znaků.', ['max' => self::NAME_MAX]));
         }
         if (preg_match('/[<>\x00-\x1f\x7f]/u', $name)) {
-            throw new InvalidArgumentException('Jméno obsahuje nepovolené znaky.');
+            throw new InvalidArgumentException(tr('Jméno obsahuje nepovolené znaky.'));
         }
 
         return Db::tx(function () use ($pin, $name) {
             $g = self::byPin($pin);
             if (!$g || $g['phase'] === 'finished') {
-                throw new InvalidArgumentException('Hra s tímto PINem neexistuje nebo už skončila.');
+                throw new InvalidArgumentException(tr('Hra s tímto PINem neexistuje nebo už skončila.'));
             }
             $s = $g['s'];
             if ($g['phase'] !== 'lobby' && empty($s['allow_join_after_start'])) {
-                throw new InvalidArgumentException('Hra už začala, nové hráče nepřijímá.');
+                throw new InvalidArgumentException(tr('Hra už začala, nové hráče nepřijímá.'));
             }
             if ((int)$g['players_count'] >= (int)$s['max_players']) {
-                throw new InvalidArgumentException('Hra je plná.');
+                throw new InvalidArgumentException(tr('Hra je plná.'));
             }
             $ci = !empty($s['unique_names']);
             $norm = fn(string $n) => $ci ? mb_strtolower($n) : $n;
@@ -199,23 +199,23 @@ final class Game
     public static function answer(array $g, array $player, $choice): void
     {
         if (!is_array($choice)) {
-            throw new InvalidArgumentException('Chybí odpověď.');
+            throw new InvalidArgumentException(tr('Chybí odpověď.'));
         }
         Db::tx(function () use ($g, $player, $choice) {
             $g = self::byId((int)$g['id']);
             $s = $g['s'];
             if ($g['phase'] !== 'question' || $g['paused']) {
-                throw new InvalidArgumentException('Otázka teď neběží.');
+                throw new InvalidArgumentException(tr('Otázka teď neběží.'));
             }
             if ($g['reading']) {
-                throw new InvalidArgumentException('Otázka se ještě čte, počkejte na začátek odpočtu.');
+                throw new InvalidArgumentException(tr('Otázka se ještě čte, počkejte na začátek odpočtu.'));
             }
             $now = now_ms();
             if ($now < (int)$g['question_started_at']) {
-                throw new InvalidArgumentException('Hlasování ještě nezačalo, počkejte na konec odpočtu.');
+                throw new InvalidArgumentException(tr('Hlasování ještě nezačalo, počkejte na konec odpočtu.'));
             }
             if ($g['question_ends_at'] !== null && $now > (int)$g['question_ends_at']) {
-                throw new InvalidArgumentException('Čas vypršel.');
+                throw new InvalidArgumentException(tr('Čas vypršel.'));
             }
             $idx = (int)$g['current_index'];
             $q = self::question((int)$g['id'], $idx);
@@ -225,23 +225,23 @@ final class Game
             $c = [];
             foreach ($choice as $v) {
                 if (!is_int($v) && !(is_string($v) && ctype_digit($v))) {
-                    throw new InvalidArgumentException('Neplatná odpověď.');
+                    throw new InvalidArgumentException(tr('Neplatná odpověď.'));
                 }
                 $v = (int)$v;
                 if ($v < 0 || $v >= $n) {
-                    throw new InvalidArgumentException('Neplatná odpověď.');
+                    throw new InvalidArgumentException(tr('Neplatná odpověď.'));
                 }
                 $c[$v] = $v;
             }
             $c = array_values($c);
             sort($c);
             if (!$c || (!$multi && count($c) !== 1)) {
-                throw new InvalidArgumentException($multi ? 'Vyberte aspoň jednu možnost.' : 'Vyberte jednu možnost.');
+                throw new InvalidArgumentException($multi ? tr('Vyberte aspoň jednu možnost.') : tr('Vyberte jednu možnost.'));
             }
 
             $ex = Db::one('SELECT 1 FROM responses WHERE game_id=? AND q_idx=? AND player_id=?', [$g['id'], $idx, $player['id']]);
             if ($ex && empty($s['allow_change_answer'])) {
-                throw new InvalidArgumentException('Odpověď už jste odeslali.');
+                throw new InvalidArgumentException(tr('Odpověď už jste odeslali.'));
             }
             if ($ex) {
                 Db::exec(
@@ -495,19 +495,19 @@ final class Game
             switch ($action) {
                 case 'start':
                     if ($g['phase'] !== 'lobby') {
-                        throw new InvalidArgumentException('Hra už běží.');
+                        throw new InvalidArgumentException(tr('Hra už běží.'));
                     }
                     if ((int)$g['players_count'] < 1) {
-                        throw new InvalidArgumentException('Ve hře zatím nejsou žádní hráči.');
+                        throw new InvalidArgumentException(tr('Ve hře zatím nejsou žádní hráči.'));
                     }
                     self::openQuestion($g, 0);
                     break;
                 case 'next':
                     if ($g['phase'] === 'lobby') {
-                        throw new InvalidArgumentException('Hru spustíte tlačítkem Start.');
+                        throw new InvalidArgumentException(tr('Hru spustíte tlačítkem Start.'));
                     }
                     if ($g['paused']) {
-                        throw new InvalidArgumentException('Hra je pozastavená.');
+                        throw new InvalidArgumentException(tr('Hra je pozastavená.'));
                     }
                     self::advance($g);
                     break;
@@ -556,7 +556,7 @@ final class Game
                     }
                     break;
                 default:
-                    throw new InvalidArgumentException('Neznámá akce.');
+                    throw new InvalidArgumentException(tr('Neznámá akce.'));
             }
         });
     }
@@ -597,7 +597,7 @@ final class Game
                 }
             }
             $d['locked'] = in_array($k, self::LOCKED_RULES, true);
-            $defs[] = $d;
+            $defs[] = Settings::localize($d);
             $values[$k] = $g['s'][$k] ?? $d['default'];
         }
         return ['defs' => $defs, 'values' => $values, 'editable' => !$forPlayer && self::rulesEditable($g), 'mode' => $g['mode'], 'phase' => $g['phase']];
@@ -607,12 +607,12 @@ final class Game
     public static function updateRules(array $g, $values): int
     {
         if (!is_array($values)) {
-            throw new InvalidArgumentException('Chybí hodnoty pravidel.');
+            throw new InvalidArgumentException(tr('Chybí hodnoty pravidel.'));
         }
         return Db::tx(function () use ($g, $values) {
             $g = self::byId((int)$g['id']);
             if (!$g || !self::rulesEditable($g)) {
-                throw new InvalidArgumentException('Pravidla jde měnit jen před startem hry nebo po pozastavení.');
+                throw new InvalidArgumentException(tr('Pravidla jde měnit jen před startem hry nebo po pozastavení.'));
             }
             $clean = array_diff_key(Settings::cleanQuiz($values), array_flip(self::LOCKED_RULES));
             $changed = 0;

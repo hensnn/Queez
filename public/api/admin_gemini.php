@@ -5,7 +5,7 @@ require __DIR__ . '/../../src/bootstrap.php';
 Http::run(function () {
     Auth::require();
     if (Http::method() !== 'POST') {
-        Http::fail(405, 'method', 'Povolen je jen POST.');
+        Http::fail(405, 'method', tr('Povolen je jen POST.'));
     }
     $in = Http::input();
     switch ($in['action'] ?? '') {
@@ -23,5 +23,5 @@ Http::run(function () {
             $r = Gemini::generate(Gemini::cleanParams($in));
             return ['question' => $r['questions'][0], 'warnings' => $r['warnings']];
     }
-    throw new InvalidArgumentException('Neznámá akce.');
+    throw new InvalidArgumentException(tr('Neznámá akce.'));
 });

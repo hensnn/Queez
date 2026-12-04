@@ -5,12 +5,19 @@ final class Quiz
 {
     public static function list(): array
     {
-        return Db::all(
+        $rows = Db::all(
             'SELECT q.id, q.title, q.description, q.category_id, c.name AS category, q.updated_at,
                     (SELECT COUNT(*) FROM questions x WHERE x.quiz_id = q.id) AS questions_count
              FROM quizzes q LEFT JOIN categories c ON c.id = q.category_id
              ORDER BY q.updated_at DESC'
         );
+        foreach ($rows as &$r) {
+            if ($r['category'] !== null) {
+                $r['category'] = Defaults::categoryName($r['category']);
+            }
+        }
+        unset($r);
+        return $rows;
     }
 
     public static function get(int $id): ?array
@@ -57,7 +64,7 @@ final class Quiz
     {
         $title = trim((string)($in['title'] ?? ''));
         if ($title === '' || mb_strlen($title) > 120) {
-            throw new InvalidArgumentException('Název kvízu je povinný (nejvýše 120 znaků).');
+            throw new InvalidArgumentException(tr('Název kvízu je povinný (nejvýše 120 znaků).'));
         }
         $desc = mb_substr(trim((string)($in['description'] ?? '')), 0, 500);
         $cat = (isset($in['category_id']) && $in['category_id'] !== '' && $in['category_id'] !== null)
@@ -68,7 +75,7 @@ final class Quiz
         $settings = Settings::cleanQuiz($in['settings'] ?? []);
         $questions = $in['questions'] ?? [];
         if (!is_array($questions) || count($questions) > 200) {
-            throw new InvalidArgumentException('Kvíz může mít nejvýše 200 otázek.');
+            throw new InvalidArgumentException(tr('Kvíz může mít nejvýše 200 otázek.'));
         }
         $clean = [];
         foreach (array_values($questions) as $i => $q) {
@@ -119,31 +126,31 @@ final class Quiz
     /** Ověří a upraví jednu otázku (použije i Gemini generátor). Při chybě vyhodí InvalidArgumentException. */
     public static function cleanQuestion(array $q, int $n): array
     {
-        $err = fn(string $m) => new InvalidArgumentException("Otázka {$n}: {$m}");
+        $err = fn(string $m) => new InvalidArgumentException(tr('Otázka {n}: {message}', ['n' => $n, 'message' => $m]));
 
         $type = (string)($q['type'] ?? 'choice');
         if (!in_array($type, ['choice', 'truefalse', 'poll'], true)) {
-            throw $err('neznámý typ.');
+            throw $err(tr('neznámý typ.'));
         }
         $text = trim((string)($q['text'] ?? ''));
         if ($text === '' || mb_strlen($text) > 500) {
-            throw $err('text je povinný (nejvýše 500 znaků).');
+            throw $err(tr('text je povinný (nejvýše 500 znaků).'));
         }
         $image = $q['image'] ?? null;
         if ($image === '' || $image === null) {
             $image = null;
         } elseif (!Media::validName((string)$image)) {
-            throw $err('neplatný obrázek.');
+            throw $err(tr('neplatný obrázek.'));
         }
         $tl = $q['time_limit'] ?? null;
         $tl = ($tl === null || $tl === '') ? null : (int)$tl;
         if ($tl !== null && ($tl < 0 || $tl > 300)) {
-            throw $err('časový limit musí být 0–300 s.');
+            throw $err(tr('časový limit musí být 0–300 s.'));
         }
         $pts = $q['points'] ?? null;
         $pts = ($pts === null || $pts === '' || $type === 'poll') ? null : (int)$pts;
         if ($pts !== null && ($pts < 0 || $pts > 10000)) {
-            throw $err('body musí být 0–10000.');
+            throw $err(tr('body musí být 0–10000.'));
         }
         $expl = trim((string)($q['explanation'] ?? ''));
         $expl = $expl === '' ? null : mb_substr($expl, 0, 500);
@@ -156,15 +163,15 @@ final class Quiz
         if ($type === 'truefalse') {
             $opts = array_slice($opts, 0, 2);
             if (count($opts) !== 2) {
-                $opts = [['text' => 'Pravda', 'correct' => false], ['text' => 'Nepravda', 'correct' => false]];
+                $opts = [['text' => tr('Pravda'), 'correct' => false], ['text' => tr('Nepravda'), 'correct' => false]];
             }
         }
         if (count($opts) < 2 || count($opts) > 6) {
-            throw $err('musí mít 2 až 6 odpovědí.');
+            throw $err(tr('musí mít 2 až 6 odpovědí.'));
         }
         foreach ($opts as $o) {
             if ($o['text'] === '' || mb_strlen($o['text']) > 200) {
-                throw $err('každá odpověď musí mít text (nejvýše 200 znaků).');
+                throw $err(tr('každá odpověď musí mít text (nejvýše 200 znaků).'));
             }
         }
         $correct = count(array_filter($opts, fn($o) => $o['correct']));
@@ -174,9 +181,9 @@ final class Quiz
             }
             unset($o);
         } elseif ($type === 'truefalse' && $correct !== 1) {
-            throw $err('u pravda/nepravda označte právě jednu správnou odpověď.');
+            throw $err(tr('u pravda/nepravda označte právě jednu správnou odpověď.'));
         } elseif ($correct < 1) {
-            throw $err('označte aspoň jednu správnou odpověď.');
+            throw $err(tr('označte aspoň jednu správnou odpověď.'));
         }
         $source = ($q['source'] ?? 'manual') === 'gemini' ? 'gemini' : 'manual';
         return ['type' => $type, 'text' => $text, 'image' => $image, 'time_limit' => $tl, 'points' => $pts,
@@ -192,10 +199,10 @@ final class Quiz
     {
         $q = self::get($id);
         if (!$q) {
-            throw new InvalidArgumentException('Kvíz neexistuje.');
+            throw new InvalidArgumentException(tr('Kvíz neexistuje.'));
         }
         unset($q['id']);
-        $q['title'] = mb_substr($q['title'], 0, 110) . ' (kopie)';
+        $q['title'] = tr('{title} (kopie)', ['title' => mb_substr($q['title'], 0, 110)]);
         return self::save($q);
     }
 
@@ -222,11 +229,12 @@ final class Quiz
     public static function import(array $d): int
     {
         if (($d['format'] ?? '') !== 'kviz-v1') {
-            throw new InvalidArgumentException('Soubor není export kvízu (chybí format „kviz-v1“).');
+            throw new InvalidArgumentException(tr('Soubor není export kvízu (chybí format „kviz-v1“).'));
         }
         $catId = null;
         if (!empty($d['category'])) {
-            $catId = Db::val('SELECT id FROM categories WHERE name=?', [(string)$d['category']]);
+            $catId = Db::val('SELECT id FROM categories WHERE name=?', [(string)$d['category']])
+                ?: Db::val('SELECT id FROM categories WHERE name=?', [Defaults::storedCategoryName((string)$d['category'])]);
             if (!$catId) {
                 Db::exec('INSERT INTO categories(name,sort) VALUES(?,?)', [mb_substr((string)$d['category'], 0, 60), 99]);
                 $catId = Db::lastId();

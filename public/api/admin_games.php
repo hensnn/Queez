@@ -13,7 +13,7 @@ Http::run(function () {
                 Db::exec('DELETE FROM games WHERE id=?', [(int)($in['id'] ?? 0)]);
                 break;
             default:
-                throw new InvalidArgumentException('Neznámá akce.');
+                throw new InvalidArgumentException(tr('Neznámá akce.'));
         }
     }
     $rows = Db::all('SELECT id, pin, host_token, mode, phase, players_count, created_at, settings_json

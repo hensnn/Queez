@@ -501,6 +501,60 @@ $kid = $lobby['players'][0]['id'] ?? 0;
 host($gk, 'kick', ['player_id' => $kid]);
 ok('vyhozený hráč dostane 403', stateOf($gk, 'player', $k1['token'])['_code'] === 403);
 
+/* ---------------------------------------------------------------- 9) anglický jazyk */
+echo "Anglický jazyk\n";
+$origLang = admin('/api/admin_settings.php')['values']['language'] ?? 'cs';
+$czech = '/[ěščřžýáíéúůťďňóĚŠČŘŽÝÁÍÉÚŮŤĎŇÓ]/u';
+$isEn = fn($x): bool => !preg_match($czech, is_string($x) ? $x : json_encode($x, JSON_UNESCAPED_UNICODE));
+$offenders = function (array $items) use ($czech): string {
+    $bad = [];
+    array_walk_recursive($items, function ($v) use (&$bad, $czech) {
+        if (is_string($v) && preg_match($czech, $v)) {
+            $bad[] = mb_substr($v, 0, 50);
+        }
+    });
+    return implode(' | ', array_slice($bad, 0, 5));
+};
+
+admin('/api/admin_settings.php', ['values' => ['language' => 'cs']]);
+$jcz = http('POST', '/api/join.php', ['pin' => '000000', 'name' => 'x'])[1];
+ok('čeština: hlášky serveru jsou česky', !$isEn($jcz['message'] ?? ''), json_encode($jcz, JSON_UNESCAPED_UNICODE));
+
+admin('/api/admin_settings.php', ['values' => ['language' => 'en']]);
+$pc = http('GET', '/api/config_public.php')[1];
+ok('angličtina: veřejná konfigurace nese lang=en', ($pc['lang'] ?? '') === 'en');
+$se = admin('/api/admin_settings.php');
+$defs = array_values(array_filter($se['defs'] ?? [], fn($d) => $d['key'] !== 'language'));
+$texts = array_map(fn($d) => [$d['label'] ?? '', $d['help'] ?? '', $d['unit'] ?? '', $d['zero_label'] ?? '', $d['group'] ?? '', array_values($d['options'] ?? [])], $defs);
+ok('angličtina: popisky, nápovědy, skupiny a volby všech nastavení', count($defs) > 50 && $offenders($texts) === '', $offenders($texts));
+ok('angličtina: záložky nastavení', $offenders(array_map(fn($t) => [$t['title'], $t['note']], $se['tabs'] ?? [])) === '', $offenders($se['tabs'] ?? []));
+$cats = [array_column($se['categories'] ?? [], 'name'), $se['subs'] ?? []];
+ok('angličtina: výchozí kategorie a podkategorie', $offenders($cats) === '' && $isEn(array_keys($se['subs'] ?? [])), $offenders($cats));
+ok('angličtina: šablona promptu je anglická se stejnými proměnnými', $isEn($se['values']['gemini_prompt'] ?? 'č') && str_contains($se['values']['gemini_prompt'] ?? '', '{jazyk}') && str_contains($se['values']['gemini_prompt'] ?? '', '{pocet}'));
+$pv = admin('/api/admin_gemini.php', ['action' => 'preview', 'count' => 3, 'difficulty' => 3, 'types' => ['choice', 'truefalse', 'poll']]);
+ok('angličtina: sestavený prompt pro generování chce angličtinu a neobsahuje češtinu', str_contains($pv['prompt'] ?? '', 'English') && $isEn($pv['prompt'] ?? 'č'), mb_substr($pv['prompt'] ?? json_encode($pv), 0, 300));
+$bad = http('POST', '/api/join.php', ['pin' => '000000', 'name' => 'x'])[1];
+ok('angličtina: chybová hláška při připojení', ($bad['message'] ?? '') !== '' && $isEn($bad['message']), json_encode($bad, JSON_UNESCAPED_UNICODE));
+
+$qe = newQuiz([['type' => 'choice', 'text' => 'Capital of France?', 'options' => [$opt('Paris', true), $opt('Lyon', false)]]], '__test_en__');
+$ge1 = newGame($qe, ['default_time_limit' => 0]);
+$en1 = join_($ge1, 'John');
+$hr = http('GET', '/api/host_rules.php?pin=' . $ge1['pin'] . '&key=' . $ge1['host_token'])[1];
+$prr = http('GET', '/api/rules.php?game=' . $ge1['pin'])[1];
+$rt = [array_map(fn($d) => [$d['label'], $d['help'] ?? '', $d['unit'] ?? '', $d['zero_label'] ?? '', $d['group'] ?? '', array_values($d['options'] ?? [])], array_merge($hr['defs'] ?? [], $prr['defs'] ?? []))];
+ok('angličtina: pravidla u moderátora i u hráče', count($hr['defs'] ?? []) > 10 && $offenders($rt) === '', $offenders($rt));
+ok('angličtina: otisk verze obsahuje jazyk (otevřené stránky se obnoví)', str_ends_with(hostState($ge1)['build'] ?? '', '-en'));
+host($ge1, 'start');
+$na = answer($ge1, $en1, [9]);
+ok('angličtina: hláška u neplatné odpovědi', ($na['message'] ?? '') !== '' && $isEn($na['message']), json_encode($na, JSON_UNESCAPED_UNICODE));
+$csvEn = (string)file_get_contents($URL . '/api/host_export.php?pin=' . $ge1['pin'] . '&key=' . $ge1['host_token']);
+ok('angličtina: CSV export', $csvEn !== '' && $isEn($csvEn), mb_substr($csvEn, 0, 150));
+$nq = admin('/api/admin_quiz.php', ['title' => '', 'questions' => []]);
+ok('angličtina: hláška při ukládání neplatného kvízu', isset($nq['_error']) && $isEn($nq['_error']), $nq['_error'] ?? '');
+
+admin('/api/admin_settings.php', ['values' => ['language' => $origLang]]);
+ok('jazyk se po testu vrátil zpět', (http('GET', '/api/config_public.php')[1]['lang'] ?? '') === $origLang);
+
 /* ---------------------------------------------------------------- úklid a shrnutí */
 foreach ($cleanup['games'] as $id) {
     admin('/api/admin_games.php', ['action' => 'delete', 'id' => $id]);

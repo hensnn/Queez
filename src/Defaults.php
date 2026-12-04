@@ -67,6 +67,49 @@ final class Defaults
         'Dětské otázky' => ['Zvířátka', 'Pohádky', 'Barvy a tvary', 'Počítání', 'Příroda kolem nás'],
     ];
 
+    /*
+     * Výchozí kategorie jsou v databázi vždy česky; do jazyka aplikace se překládají až na výstupu.
+     * Vlastní kategorie uživatele se nepřekládají. (Z migrace/naplnění databáze tr() nevolat – jazyk se čte z DB.)
+     */
+
+    /** Název kategorie k zobrazení. */
+    public static function categoryName(string $stored): string
+    {
+        return in_array($stored, self::CATEGORIES, true) ? tr($stored) : $stored;
+    }
+
+    /** Opak categoryName(): zobrazený název výchozí kategorie → uložený (český). Jiné názvy vrací beze změny. */
+    public static function storedCategoryName(string $shown): string
+    {
+        if (I18n::lang() !== 'cs') {
+            foreach (self::CATEGORIES as $name) {
+                if (mb_strtolower(tr($name)) === mb_strtolower($shown)) {
+                    return $name;
+                }
+            }
+        }
+        return $shown;
+    }
+
+    /** Všechny kategorie z databáze s názvy k zobrazení. */
+    public static function categoryList(): array
+    {
+        return array_map(
+            fn(array $c) => ['id' => $c['id'], 'name' => self::categoryName($c['name'])],
+            Db::all('SELECT id,name FROM categories ORDER BY sort,name')
+        );
+    }
+
+    /** Nabídka podkategorií v jazyce aplikace; klíče odpovídají zobrazeným názvům kategorií. */
+    public static function subcategories(): array
+    {
+        $out = [];
+        foreach (self::SUBCATEGORIES as $cat => $subs) {
+            $out[tr($cat)] = array_map(fn(string $s) => tr($s), $subs);
+        }
+        return $out;
+    }
+
     /** Doplní chybějící kategorie (existující nemění). Vrací počet nově přidaných. */
     public static function seedCategories(): int
     {

@@ -80,7 +80,7 @@ final class Secrets
     private static function check(string $name): void
     {
         if (!in_array($name, self::NAMES, true)) {
-            throw new InvalidArgumentException('Neznámá tajná hodnota.');
+            throw new InvalidArgumentException(tr('Neznámá tajná hodnota.'));
         }
     }
 

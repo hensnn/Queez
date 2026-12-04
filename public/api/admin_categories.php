@@ -10,32 +10,35 @@ Http::run(function () {
         switch ($in['action'] ?? '') {
             case 'add':
                 if ($name === '') {
-                    throw new InvalidArgumentException('Zadejte název kategorie.');
+                    throw new InvalidArgumentException(tr('Zadejte název kategorie.'));
                 }
-                if (Db::one('SELECT 1 FROM categories WHERE name=?', [$name])) {
-                    throw new InvalidArgumentException('Taková kategorie už existuje.');
+                if (Db::one('SELECT 1 FROM categories WHERE name IN (?,?)', [$name, Defaults::storedCategoryName($name)])) {
+                    throw new InvalidArgumentException(tr('Taková kategorie už existuje.'));
                 }
                 Db::exec('INSERT INTO categories(name,sort) VALUES(?,?)',
                     [$name, (int)Db::val('SELECT COALESCE(MAX(sort),0)+1 FROM categories')]);
                 break;
             case 'rename':
                 if ($name === '') {
-                    throw new InvalidArgumentException('Zadejte název kategorie.');
+                    throw new InvalidArgumentException(tr('Zadejte název kategorie.'));
                 }
-                if (Db::one('SELECT 1 FROM categories WHERE name=? AND id<>?', [$name, $id])) {
-                    throw new InvalidArgumentException('Taková kategorie už existuje.');
+                if (Db::one('SELECT 1 FROM categories WHERE name IN (?,?) AND id<>?', [$name, Defaults::storedCategoryName($name), $id])) {
+                    throw new InvalidArgumentException(tr('Taková kategorie už existuje.'));
                 }
-                Db::exec('UPDATE categories SET name=? WHERE id=?', [$name, $id]);
+                // odeslaný beze změny přeložený název výchozí kategorie → uložený český název zůstane
+                if ($name !== Defaults::categoryName((string)Db::val('SELECT name FROM categories WHERE id=?', [$id]))) {
+                    Db::exec('UPDATE categories SET name=? WHERE id=?', [$name, $id]);
+                }
                 break;
             case 'delete':
                 Db::exec('DELETE FROM categories WHERE id=?', [$id]);
                 break;
             case 'seed':   // doplní doporučené kategorie, které chybí
                 $n = Defaults::seedCategories();
-                return ['categories' => Db::all('SELECT id,name FROM categories ORDER BY sort,name'), 'added' => $n];
+                return ['categories' => Defaults::categoryList(), 'added' => $n];
             default:
-                throw new InvalidArgumentException('Neznámá akce.');
+                throw new InvalidArgumentException(tr('Neznámá akce.'));
         }
     }
-    return ['categories' => Db::all('SELECT id,name FROM categories ORDER BY sort,name')];
+    return ['categories' => Defaults::categoryList()];
 });

@@ -279,3 +279,14 @@ body.host.voice{font-size:17px}
 .modal details.rgroup .rule:last-child{border-bottom:0}
 .rules-link{text-align:center;padding:.6rem 0 1.2rem}
 .rules-link button{background:rgba(255,255,255,.22);color:#fff;border:2px solid rgba(255,255,255,.7);border-radius:999px;padding:.35rem 1rem;font-weight:800;font-size:.95rem;cursor:pointer}
+/* dlouhá jména hráčů se nesmí překrývat s body ani vytlačit stránku do stran */
+.p-top .who-pill{min-width:0;flex:0 1 auto}
+.who-pill .pn{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.p-top .pill.gold{flex:none;white-space:nowrap}
+.p-center>*{max-width:100%}
+.big{overflow-wrap:anywhere}
+.lb .nm{min-width:0;white-space:normal;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-height:1.2}
+.lb .rk,.lb .gn,.lb li>span:last-child{flex:none}
+.chip{max-width:100%;overflow-wrap:anywhere}
+@media(max-width:420px){.lb li{gap:.45rem;padding-left:.55rem;padding-right:.55rem}.lb .rk{width:1.6rem}.lb .gn{font-size:.82rem}}
+@media(max-width:360px){.voice .h-ctl{gap:.4rem;padding:.45rem}.voice .h-ctl button{padding:.5rem .35rem;font-size:.92rem}}

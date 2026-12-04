@@ -45,7 +45,7 @@ final class Http
             self::fail(422, 'invalid', $e->getMessage());
         } catch (Throwable $e) {
             error_log((string)$e);
-            self::fail(500, 'server', 'Chyba serveru. Podrobnosti jsou v logu.');
+            self::fail(500, 'server', tr('Chyba serveru. Podrobnosti jsou v logu.'));
         }
     }
 }

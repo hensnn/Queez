@@ -9,21 +9,21 @@ Http::run(function () {
     $since = isset($_GET['since']) ? (int)$_GET['since'] : -1;
 
     if (!preg_match('/^\d{4,8}$/', $pin)) {
-        Http::fail(404, 'no_game', 'Hra neexistuje.');
+        Http::fail(404, 'no_game', tr('Hra neexistuje.'));
     }
     $g = ($role === 'host') ? Game::requireHost($pin, $token) : Game::byPin($pin);
     if (!$g) {
-        Http::fail(404, 'no_game', 'Hra neexistuje.');
+        Http::fail(404, 'no_game', tr('Hra neexistuje.'));
     }
 
     $player = null;
     if ($role === 'player') {
         $player = Db::one('SELECT id, kicked, last_seen FROM players WHERE token=? AND game_id=?', [$token, $g['id']]);
         if (!$player) {
-            Http::fail(401, 'bad_token', 'Hráč nebyl nalezen.');
+            Http::fail(401, 'bad_token', tr('Hráč nebyl nalezen.'));
         }
         if ($player['kicked']) {
-            Http::fail(403, 'kicked', 'Byli jste odebráni ze hry.');
+            Http::fail(403, 'kicked', tr('Byli jste odebráni ze hry.'));
         }
         if (time() - (int)$player['last_seen'] > 20) {
             Db::exec('UPDATE players SET last_seen=? WHERE id=?', [time(), $player['id']]);

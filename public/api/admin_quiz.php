@@ -6,7 +6,7 @@ Http::run(function () {
     if (Http::method() === 'GET') {
         $q = Quiz::get((int)($_GET['id'] ?? 0));
         if (!$q) {
-            Http::fail(404, 'not_found', 'Kvíz neexistuje.');
+            Http::fail(404, 'not_found', tr('Kvíz neexistuje.'));
         }
         return $q;
     }

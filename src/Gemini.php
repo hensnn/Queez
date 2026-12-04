@@ -7,16 +7,28 @@ declare(strict_types=1);
  */
 final class Gemini
 {
-    private const AUDIENCE = [
-        'deti'      => 'děti (jednoduché otázky, srozumitelný jazyk)',
-        'dospeli'   => 'dospělí (běžná všeobecná znalost)',
-        'odbornici' => 'odborníci a zájemci o obor (náročnější, odborné otázky)',
-    ];
-    private const TYPES = [
-        'choice'    => 'výběr z možností (type=choice, jedna nebo více správných odpovědí)',
-        'truefalse' => 'pravda/nepravda (type=truefalse, tvrzení a dvě možnosti)',
-        'poll'      => 'anketa bez správné odpovědi (type=poll, otázka na názor, žádná správná odpověď)',
-    ];
+    private const AUDIENCES = ['deti', 'dospeli', 'odbornici'];
+    private const TYPES = ['choice', 'truefalse', 'poll'];
+
+    /** Popis cílové skupiny vkládaný do promptu. */
+    private static function audienceText(string $key): string
+    {
+        return match ($key) {
+            'deti'      => tr('děti (jednoduché otázky, srozumitelný jazyk)'),
+            'odbornici' => tr('odborníci a zájemci o obor (náročnější, odborné otázky)'),
+            default     => tr('dospělí (běžná všeobecná znalost)'),
+        };
+    }
+
+    /** Popis typu otázky vkládaný do promptu. */
+    private static function typeText(string $type): string
+    {
+        return match ($type) {
+            'truefalse' => tr('pravda/nepravda (type=truefalse, tvrzení a dvě možnosti)'),
+            'poll'      => tr('anketa bez správné odpovědi (type=poll, otázka na názor, žádná správná odpověď)'),
+            default     => tr('výběr z možností (type=choice, jedna nebo více správných odpovědí)'),
+        };
+    }
 
     public static function apiKey(): string
     {
@@ -46,13 +58,13 @@ final class Gemini
                 $catId = null;
             }
         }
-        $types = array_values(array_intersect(array_keys(self::TYPES), (array)($in['types'] ?? ['choice'])));
+        $types = array_values(array_intersect(self::TYPES, (array)($in['types'] ?? ['choice'])));
         if (!$types) {
             $types = ['choice'];
         }
         $model = (string)($in['model'] ?? $s['gemini_model']);
         if (!preg_match('/^[A-Za-z0-9._-]{1,80}$/', $model)) {
-            throw new InvalidArgumentException('Neplatný název modelu.');
+            throw new InvalidArgumentException(tr('Neplatný název modelu.'));
         }
         $template = isset($in['prompt']) ? mb_substr((string)$in['prompt'], 0, 6000) : (string)$s['gemini_prompt'];
         if (trim($template) === '') {
@@ -66,15 +78,15 @@ final class Gemini
         }
         return [
             'category_id'    => $catId,
-            'category'       => $catName !== '' ? $catName : 'obecné / různé',
+            'category'       => $catName !== '' ? Defaults::categoryName($catName) : tr('obecné / různé'),
             'subcategory'    => mb_substr(trim((string)($in['subcategory'] ?? '')), 0, 200),
             'count'          => $clamp($in['count'] ?? 10, 1, 50, 10),
             'answers'        => $clamp($in['answers'] ?? 4, 2, 6, 4),
             'difficulty'     => $clamp($in['difficulty'] ?? 3, 1, 5, 3),
             'time_limit'     => $clamp($in['time_limit'] ?? 20, 5, 120, 20),
             'points'         => $clamp($in['points'] ?? 1000, 0, 5000, 1000),
-            'audience'       => isset(self::AUDIENCE[$in['audience'] ?? '']) ? $in['audience'] : 'dospeli',
-            'language'       => mb_substr(trim((string)($in['language'] ?? '')) ?: 'čeština', 0, 30),
+            'audience'       => in_array($in['audience'] ?? '', self::AUDIENCES, true) ? $in['audience'] : 'dospeli',
+            'language'       => mb_substr(trim((string)($in['language'] ?? '')) ?: tr('čeština'), 0, 30),
             'types'          => $types,
             'avoid_existing' => !empty($in['avoid_existing']),
             'avoid_texts'    => array_slice($avoid, 0, 60),
@@ -95,24 +107,26 @@ final class Gemini
         }
         $existing = array_merge($existing, $p['avoid_texts']);
         $existingTxt = $existing
-            ? "Tyto otázky už existují – nepoužívej je ani jejich parafráze:\n- " . implode("\n- ", $existing)
+            ? tr('Tyto otázky už existují – nepoužívej je ani jejich parafráze:') . "\n- " . implode("\n- ", $existing)
             : '';
         $vars = [
             '{kategorie}'         => $p['category'],
-            '{upresneni}'         => $p['subcategory'] !== '' ? $p['subcategory'] : '(bez upřesnění)',
+            '{upresneni}'         => $p['subcategory'] !== '' ? $p['subcategory'] : tr('(bez upřesnění)'),
             '{pocet}'             => (string)$p['count'],
             '{obtiznost}'         => (string)$p['difficulty'],
             '{jazyk}'             => $p['language'],
             '{pocet_odpovedi}'    => (string)$p['answers'],
-            '{cilova_skupina}'    => self::AUDIENCE[$p['audience']],
-            '{typy_otazek}'       => implode('; ', array_map(fn($t) => self::TYPES[$t], $p['types'])),
+            '{cilova_skupina}'    => self::audienceText($p['audience']),
+            '{typy_otazek}'       => implode('; ', array_map(fn($t) => self::typeText($t), $p['types'])),
             '{existujici_otazky}' => $existingTxt,
         ];
         $prompt = strtr($p['prompt'], $vars);
-        $prompt .= "\n\nTechnické požadavky: odpověz pouze strukturovaným JSON podle zadaného schématu. "
-            . "U type=truefalse uveď přesně dvě možnosti „Pravda“ a „Nepravda“ a označ správnou. "
-            . "U type=poll nesmí být žádná možnost označena jako správná. "
-            . "Text otázky nejvýše 300 znaků, každá možnost nejvýše 120 znaků.";
+        $prompt .= "\n\n" . implode(' ', [
+            tr('Technické požadavky: odpověz pouze strukturovaným JSON podle zadaného schématu.'),
+            tr('U type=truefalse uveď přesně dvě možnosti „Pravda“ a „Nepravda“ a označ správnou.'),
+            tr('U type=poll nesmí být žádná možnost označena jako správná.'),
+            tr('Text otázky nejvýše 300 znaků, každá možnost nejvýše 120 znaků.'),
+        ]);
         return $prompt;
     }
 
@@ -155,7 +169,7 @@ final class Gemini
     {
         $key = self::apiKey();
         if ($key === '') {
-            throw new InvalidArgumentException('Není nastaven Gemini API klíč (Nastavení → Gemini).');
+            throw new InvalidArgumentException(tr('Není nastaven Gemini API klíč (Nastavení → Gemini).'));
         }
         if (!function_exists('curl_init')) {
             throw new RuntimeException('Chybí PHP rozšíření curl (balíček php-curl).');
@@ -180,7 +194,7 @@ final class Gemini
 
         if ($body === false) {
             error_log('Gemini curl: ' . $err);
-            throw new InvalidArgumentException('Nepodařilo se spojit s Gemini API: ' . $err);
+            throw new InvalidArgumentException(tr('Nepodařilo se spojit s Gemini API: {error}', ['error' => $err]));
         }
         $data = json_decode((string)$body, true);
         if ($code >= 400) {
@@ -189,7 +203,7 @@ final class Gemini
             throw new InvalidArgumentException(self::httpError($code, $msg));
         }
         if (!is_array($data)) {
-            throw new InvalidArgumentException('Gemini vrátil neplatnou odpověď.');
+            throw new InvalidArgumentException(tr('Gemini vrátil neplatnou odpověď.'));
         }
         return $data;
     }
@@ -197,14 +211,14 @@ final class Gemini
     private static function httpError(int $code, string $msg): string
     {
         if ($code === 400 && stripos($msg, 'API key') !== false) {
-            return 'Gemini odmítl API klíč jako neplatný. Zkontrolujte ho v Nastavení → Gemini.';
+            return tr('Gemini odmítl API klíč jako neplatný. Zkontrolujte ho v Nastavení → Gemini.');
         }
         return match (true) {
-            $code === 401 || $code === 403 => 'Gemini odmítl přístup (klíč nemá oprávnění nebo je omezený). ' . $msg,
-            $code === 404 => 'Model nebyl nalezen. Zkontrolujte název modelu v Nastavení → Gemini. ' . $msg,
-            $code === 429 => 'Překročen limit požadavků nebo kvóta Gemini. Zkuste to za chvíli.',
-            $code >= 500  => 'Služba Gemini je dočasně nedostupná (HTTP ' . $code . '). Zkuste to znovu.',
-            default       => 'Gemini vrátil chybu (HTTP ' . $code . '): ' . $msg,
+            $code === 401 || $code === 403 => tr('Gemini odmítl přístup (klíč nemá oprávnění nebo je omezený). {message}', ['message' => $msg]),
+            $code === 404 => tr('Model nebyl nalezen. Zkontrolujte název modelu v Nastavení → Gemini. {message}', ['message' => $msg]),
+            $code === 429 => tr('Překročen limit požadavků nebo kvóta Gemini. Zkuste to za chvíli.'),
+            $code >= 500  => tr('Služba Gemini je dočasně nedostupná (HTTP {code}). Zkuste to znovu.', ['code' => $code]),
+            default       => tr('Gemini vrátil chybu (HTTP {code}): {message}', ['code' => $code, 'message' => $msg]),
         };
     }
 
@@ -213,7 +227,7 @@ final class Gemini
     {
         $model = (string)Settings::get('gemini_model');
         $r = self::request($model, [
-            'contents' => [['role' => 'user', 'parts' => [['text' => 'Odpověz jedním slovem: OK']]]],
+            'contents' => [['role' => 'user', 'parts' => [['text' => tr('Odpověz jedním slovem: OK')]]]],
             'generationConfig' => ['maxOutputTokens' => 64, 'temperature' => 0],
         ]);
         return ['ok' => isset($r['candidates']), 'model' => $model];
@@ -241,7 +255,7 @@ final class Gemini
     private static function extractJson(array $resp): array
     {
         if (!empty($resp['promptFeedback']['blockReason'])) {
-            throw new InvalidArgumentException('Gemini zadání zablokoval (' . $resp['promptFeedback']['blockReason'] . '). Upravte téma nebo prompt.');
+            throw new InvalidArgumentException(tr('Gemini zadání zablokoval ({reason}). Upravte téma nebo prompt.', ['reason' => $resp['promptFeedback']['blockReason']]));
         }
         $cand = $resp['candidates'][0] ?? null;
         $text = '';
@@ -250,7 +264,9 @@ final class Gemini
         }
         $finish = (string)($cand['finishReason'] ?? '');
         if (trim($text) === '') {
-            throw new InvalidArgumentException('Gemini nevrátil žádný obsah' . ($finish ? " (důvod: $finish)" : '') . '. Zkuste jiné téma.');
+            throw new InvalidArgumentException($finish
+                ? tr('Gemini nevrátil žádný obsah (důvod: {reason}). Zkuste jiné téma.', ['reason' => $finish])
+                : tr('Gemini nevrátil žádný obsah. Zkuste jiné téma.'));
         }
         $j = json_decode($text, true);
         if (!is_array($j)) {   // záchrana: ohraničení ``` nebo text okolo JSONu
@@ -263,8 +279,8 @@ final class Gemini
         if (!is_array($j)) {
             throw new InvalidArgumentException(
                 $finish === 'MAX_TOKENS'
-                    ? 'Odpověď Gemini byla příliš dlouhá a useknutá. Snižte počet otázek.'
-                    : 'Gemini vrátil neplatný JSON. Zkuste to znovu nebo snižte počet otázek.'
+                    ? tr('Odpověď Gemini byla příliš dlouhá a useknutá. Snižte počet otázek.')
+                    : tr('Gemini vrátil neplatný JSON. Zkuste to znovu nebo snižte počet otázek.')
             );
         }
         return $j;
@@ -309,8 +325,9 @@ final class Gemini
                     }
                 }
                 $first = mb_strtolower($opts[$idx]['text'] ?? '');
-                $isTrue = $first !== '' ? !preg_match('/^(ne|nepravda|false|nesprávn)/u', $first) : $idx === 0;
-                $opts = [['text' => 'Pravda', 'correct' => $isTrue], ['text' => 'Nepravda', 'correct' => !$isTrue]];
+                $falseRe = I18n::lang() === 'en' ? '/^(false|no\b|incorrect|wrong|untrue|nepravda)/u' : '/^(ne|nepravda|false|nesprávn)/u';
+                $isTrue = $first !== '' ? !preg_match($falseRe, $first) : $idx === 0;
+                $opts = [['text' => tr('Pravda'), 'correct' => $isTrue], ['text' => tr('Nepravda'), 'correct' => !$isTrue]];
             } elseif ($type === 'choice') {
                 // víc možností, než se chtělo: odeber špatné od konce
                 while (count($opts) > $p['answers']) {
@@ -367,16 +384,16 @@ final class Gemini
             ];
         }
         if ($dropped) {
-            $warnings[] = "Vyřazeno neplatných otázek: $dropped.";
+            $warnings[] = tr('Vyřazeno neplatných otázek: {n}.', ['n' => $dropped]);
         }
         if ($dups) {
-            $warnings[] = "Vyřazeno duplicitních otázek: $dups.";
+            $warnings[] = tr('Vyřazeno duplicitních otázek: {n}.', ['n' => $dups]);
         }
         if (!$out) {
-            throw new InvalidArgumentException('Gemini nevrátil žádnou použitelnou otázku. Zkuste upravit téma nebo prompt.');
+            throw new InvalidArgumentException(tr('Gemini nevrátil žádnou použitelnou otázku. Zkuste upravit téma nebo prompt.'));
         }
         if (count($out) < $p['count']) {
-            $warnings[] = 'Vráceno ' . count($out) . ' z požadovaných ' . $p['count'] . ' otázek.';
+            $warnings[] = tr('Vráceno {n} z požadovaných {total} otázek.', ['n' => count($out), 'total' => $p['count']]);
         }
         return ['questions' => $out, 'warnings' => $warnings];
     }

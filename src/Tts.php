@@ -31,18 +31,20 @@ final class Tts
     {
         $text = trim(preg_replace('/\s+/u', ' ', $text) ?? '');
         if ($text === '' || mb_strlen($text) > self::MAX_TEXT) {
-            throw new InvalidArgumentException('Text k přečtení je prázdný nebo příliš dlouhý (max. ' . self::MAX_TEXT . ' znaků).');
+            throw new InvalidArgumentException(tr('Text k přečtení je prázdný nebo příliš dlouhý (max. {max} znaků).', ['max' => self::MAX_TEXT]));
         }
         $model = (string)($settings['tts_gemini_model'] ?? 'gemini-2.5-flash-preview-tts');
         $voice = (string)($settings['tts_gemini_voice'] ?? 'Kore');
-        $hash = hash('sha256', $model . '|' . $voice . '|' . $text);
+        // jazyk mění pokyn pro čtení, proto patří do klíče cache (u češtiny klíč zůstává jako dřív)
+        $lang = I18n::lang();
+        $hash = hash('sha256', $model . '|' . $voice . '|' . ($lang === 'cs' ? '' : $lang . '|') . $text);
         $file = self::dir() . '/' . $hash . '.wav';
         if (is_file($file)) {
             return $file;
         }
 
         $resp = Gemini::request($model, [
-            'contents' => [['role' => 'user', 'parts' => [['text' => 'Přečti česky, přirozeně a zřetelně: ' . $text]]]],
+            'contents' => [['role' => 'user', 'parts' => [['text' => tr('Přečti česky, přirozeně a zřetelně: {text}', ['text' => $text])]]]],
             'generationConfig' => [
                 'responseModalities' => ['AUDIO'],
                 'speechConfig' => ['voiceConfig' => ['prebuiltVoiceConfig' => ['voiceName' => $voice]]],
@@ -51,7 +53,7 @@ final class Tts
         $part = $resp['candidates'][0]['content']['parts'][0]['inlineData'] ?? null;
         $pcm = $part ? base64_decode((string)($part['data'] ?? ''), true) : false;
         if ($pcm === false || $pcm === '') {
-            throw new InvalidArgumentException('Gemini nevrátil žádné audio.');
+            throw new InvalidArgumentException(tr('Gemini nevrátil žádné audio.'));
         }
         $rate = 24000;
         if (preg_match('/rate=(\d{4,6})/', (string)($part['mimeType'] ?? ''), $m)) {

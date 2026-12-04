@@ -37,6 +37,12 @@ error_reporting(E_ALL);
 
 header('X-Content-Type-Options: nosniff');
 
+/** Přeloží český text do jazyka aplikace (viz I18n). */
+function tr(string $cs, array $vars = []): string
+{
+    return I18n::t($cs, $vars);
+}
+
 function now_ms(): int
 {
     return (int)round(microtime(true) * 1000);

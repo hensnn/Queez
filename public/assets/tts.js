@@ -1,8 +1,8 @@
 'use strict';
 /**
  * Předčítání na zařízení moderátora.
- *  1) Web Speech API (speechSynthesis) – hlas cs-CZ, výběr hlasu a rychlosti z nastavení,
- *  2) záloha: Gemini TTS na serveru (api/tts_gemini.php), když zařízení nemá český hlas a je to povoleno.
+ *  1) Web Speech API (speechSynthesis) – hlas podle jazyka aplikace (cs-CZ / angličtina), výběr hlasu a rychlosti z nastavení,
+ *  2) záloha: Gemini TTS na serveru (api/tts_gemini.php), když zařízení nemá hlas v jazyce aplikace a je to povoleno.
  * Věty se řadí do fronty; cancel() zahodí rozmluvené i čekající věty.
  * Prohlížeče vyžadují před prvním přehráním klepnutí uživatele – když to selže, nastaví se blocked
  * a stránka ukáže tlačítko „Povolit hlas“.
@@ -34,13 +34,22 @@ const Speech = {
 
   supported() { return 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window; },
   voices() { try { return this.supported() ? window.speechSynthesis.getVoices() : []; } catch (e) { return []; } },
-  czechVoice() {
+  /**
+   * Hlas pro jazyk aplikace (český / anglický), nebo null, když ho zařízení nemá.
+   * Hlas vybraný v nastavení má přednost; v angličtině jen tehdy, je-li anglický (mohl tam zůstat český z dřívějška).
+   */
+  langVoice() {
     const v = this.voices();
+    const en = I18N.lang === 'en';
+    const isEn = x => /^en([-_]|$)/i.test(x.lang);
     if (this.cfg && this.cfg.voice) {
       const f = v.find(x => x.name === this.cfg.voice);
-      if (f) return f;
+      if (f && (!en || isEn(f))) return f;
     }
-    return v.find(x => /^cs([-_]|$)/i.test(x.lang)) || null;
+    if (!en) return v.find(x => /^cs([-_]|$)/i.test(x.lang)) || null;
+    const list = v.filter(isEn);
+    return list.find(x => x.default) || list.find(x => /^en[-_]US/i.test(x.lang))
+      || list.find(x => /^en[-_]GB/i.test(x.lang)) || list[0] || null;
   },
 
   cancel() {
@@ -59,9 +68,9 @@ const Speech = {
   },
 
   async _speak(text, tok) {
-    const cz = this.czechVoice();
-    if (cz || (this.supported() && !(this.cfg.gemini && this.geminiReq))) {
-      return this._browser(text, cz, tok);
+    const voice = this.langVoice();
+    if (voice || (this.supported() && !(this.cfg.gemini && this.geminiReq))) {
+      return this._browser(text, voice, tok);
     }
     if (this.cfg.gemini && this.geminiReq) return this._gemini(text, tok);
     return { spoken: false, cancelled: false };
@@ -90,7 +99,7 @@ const Speech = {
   _utter(text, voice) {
     return new Promise(resolve => {
       const u = new SpeechSynthesisUtterance(text);
-      u.lang = 'cs-CZ';
+      u.lang = I18N.lang !== 'en' ? 'cs-CZ' : voice ? voice.lang.replace('_', '-') : 'en-US';
       if (voice) u.voice = voice;
       u.rate = this.cfg.rate || 1;
       u.pitch = this.cfg.pitch || 1;
@@ -148,3 +157,13 @@ const CZ = {
   join(names) { return names.length > 1 ? names.slice(0, -1).join(', ') + ' a ' + names[names.length - 1] : (names[0] || ''); },
   ordinal: ['první', 'druhé', 'třetí'],
 };
+
+/* ---------- anglické protějšky ---------- */
+const EN = {
+  letters: CZ.letters,
+  points(n) { return n + (n === 1 ? ' point' : ' points'); },
+  join(names) { return names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1] : (names[0] || ''); },
+};
+
+/** Skládání textů podle jazyka aplikace (volat až při použití, jazyk se zjistí ze serveru). */
+function words() { return I18N.lang === 'en' ? EN : CZ; }

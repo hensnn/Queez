@@ -24,7 +24,7 @@ function stopTick() {
 }
 
 function shell(...content) {
-  put($app, !connOk ? h('div', { class: 'banner conn' }, 'Spojení ztraceno, zkouším znovu…') : null, content);
+  put($app, !connOk ? h('div', { class: 'banner conn' }, tr('Spojení ztraceno, zkouším znovu…')) : null, content);
 }
 
 /* ---------- připojení ---------- */
@@ -32,9 +32,9 @@ function showJoin(pin, message) {
   stopTick();
   if (transport) { transport.stop(); transport = null; }
   const pinIn = h('input', { type: 'text', inputmode: 'numeric', pattern: '[0-9]*', maxlength: 8, autocomplete: 'off', value: pin || '' });
-  const nameIn = h('input', { type: 'text', maxlength: 20, autocomplete: 'nickname', placeholder: 'Např. Honza' });
+  const nameIn = h('input', { type: 'text', maxlength: 20, autocomplete: 'nickname', placeholder: tr('Např. Honza') });
   const err = h('div', { class: 'err' }, message || '');
-  const btn = h('button', { class: 'btn' }, 'Připojit se');
+  const btn = h('button', { class: 'btn' }, tr('Připojit se'));
   const go = async () => {
     err.textContent = '';
     btn.disabled = true;
@@ -52,9 +52,9 @@ function showJoin(pin, message) {
     cfg.logo ? h('img', { class: 'logo-join', src: '../' + cfg.logo, alt: cfg.app_name || '' }) : null,
     cfg.logo ? null : h('div', { class: 'title-bubble' }, '🎲 ' + cfg.app_name),   // s logem se název neopakuje
     h('div', { class: 'card' },
-      h('h1', {}, 'Připoj se ke hře! 🎉'),
-      h('label', {}, 'PIN hry'), pinIn,
-      h('label', {}, 'Vaše jméno'), nameIn,
+      h('h1', {}, tr('Připoj se ke hře! 🎉')),
+      h('label', {}, tr('PIN hry')), pinIn,
+      h('label', {}, tr('Vaše jméno')), nameIn,
       err, btn))));
   (pin ? nameIn : pinIn).focus();
 }
@@ -71,7 +71,7 @@ function connect() {
     onFatal: (status, d) => {
       const pin = sess ? sess.pin : '';
       store.clear(); sess = null;
-      showJoin(status === 404 ? '' : pin, (d && d.message) || 'Připojení se nezdařilo.');
+      showJoin(status === 404 ? '' : pin, (d && d.message) || tr('Připojení se nezdařilo.'));
     },
   });
   transport.start();
@@ -80,7 +80,7 @@ function connect() {
 /* ---------- vykreslení ---------- */
 function head(st, extra) {
   return h('div', { class: 'p-top' },
-    h('span', { class: 'pill' }, st.me ? avatar(st.me.name, 'sm') : null, st.me ? st.me.name : ''),
+    h('span', { class: 'pill who-pill' }, st.me ? avatar(st.me.name, 'sm') : null, h('span', { class: 'pn' }, st.me ? st.me.name : '')),
     extra || null,
     h('span', { class: 'pill gold' }, '⭐ ' + (st.me ? st.me.score : 0)));
 }
@@ -97,16 +97,16 @@ function render(st) {
   lastScreen = screen;
   stopTick();
   const body = ({ lobby: viewLobby, question: viewQuestion, reveal: viewReveal, leaderboard: viewBoard, finished: viewFinished }[st.phase] || viewLobby)(st);
-  shell(st.paused ? h('div', { class: 'banner' }, 'Hra je pozastavená') : null, body,
-    h('div', { class: 'rules-link' }, h('button', { onclick: openRules }, '📋 Pravidla hry')));
+  shell(st.paused ? h('div', { class: 'banner' }, tr('Hra je pozastavená')) : null, body,
+    h('div', { class: 'rules-link' }, h('button', { onclick: openRules }, tr('📋 Pravidla hry'))));
 }
 
 function viewLobby(st) {
   return h('div', { class: 'p-wrap' }, h('div', { class: 'p-center' },
     avatar(st.me.name, 'xl'),
-    h('div', { class: 'big' }, 'Jsi ve hře, ' + st.me.name + '! 🎉'),
-    h('div', {}, 'Čekáme na start od moderátora…'),
-    h('div', { class: 'pill' }, '👥 Hráčů: ' + st.game.players_count)));
+    h('div', { class: 'big' }, tr('Jsi ve hře, {name}! 🎉', { name: st.me.name })),
+    h('div', {}, tr('Čekáme na start od moderátora…')),
+    h('div', { class: 'pill' }, tr('👥 Hráčů: {n}', { n: st.game.players_count }))));
 }
 
 function viewQuestion(st) {
@@ -150,7 +150,7 @@ function viewQuestion(st) {
       return h('button', {
         class: 'tile c' + o.pos + (isSel ? ' sel' : ''),
         disabled: locked,
-        'aria-label': 'Odpověď ' + (o.pos + 1),
+        'aria-label': tr('Odpověď {n}', { n: o.pos + 1 }),
         onclick: () => {
           if (closed()) return;
           if (q.multi) {
@@ -172,19 +172,19 @@ function viewQuestion(st) {
 
   const submit = q.multi && !locked && !preOpen
     ? h('button', { class: 'btn', disabled: !selected.length, onclick: () => sendChoice(selected.slice().sort()) },
-        me.answered ? 'Změnit odpověď' : 'Odeslat odpověď')
+        me.answered ? tr('Změnit odpověď') : tr('Odeslat odpověď'))
     : null;
 
   if (me.answered) {
-    const fb = me.was_correct === true ? 'Správně! 🎉' : me.was_correct === false ? 'Tentokrát ne 😅' : null;
-    put(status, h('div', { class: 'big' }, fb || 'Odpověď odeslána ✔'),
-      st.game.allow_change_answer ? h('div', { class: 'pill' }, 'Do konce limitu ji můžete změnit') : null);
+    const fb = me.was_correct === true ? tr('Správně! 🎉') : me.was_correct === false ? tr('Tentokrát ne 😅') : null;
+    put(status, h('div', { class: 'big' }, fb || tr('Odpověď odeslána ✔')),
+      st.game.allow_change_answer ? h('div', { class: 'pill' }, tr('Do konce limitu ji můžete změnit')) : null);
   }
 
   if (preOpen) {
-    const what = reading ? '🔊 Čte se otázka' : '⏳ Hlasování se otevře za chvilku';
-    const hint = !early ? (reading ? ', odpověď půjde za chvilku' : '')
-      : (local.sel.length ? ' – odpověď je vybraná, odešle se po začátku hlasování' : ' – odpověď můžete vybrat už teď, odešle se po začátku hlasování');
+    const what = reading ? tr('🔊 Čte se otázka') : tr('⏳ Hlasování se otevře za chvilku');
+    const hint = !early ? (reading ? tr(', odpověď půjde za chvilku') : '')
+      : (local.sel.length ? tr(' – odpověď je vybraná, odešle se po začátku hlasování') : tr(' – odpověď můžete vybrat už teď, odešle se po začátku hlasování'));
     put(status, h('div', { class: 'pill' }, what + hint));
   } else if (early && !st.paused && !me.answered && local.sel.length && !local.autoSent) {
     // hlasování se právě otevřelo → odeslat odpověď vybranou předem (čas se počítá od tohoto okamžiku)
@@ -222,9 +222,9 @@ function viewQuestion(st) {
 function viewReveal(st) {
   const q = st.question, r = st.reveal, me = st.me;
   let box;
-  if (me.was_correct === true) box = h('div', { class: 'result good' }, '🎉 Správně!', h('div', { class: 'big' }, '+' + me.points_gained + ' bodů'));
-  else if (me.was_correct === false) box = h('div', { class: 'result bad' }, me.answered ? '😅 Tentokrát ne' : '😴 Bez odpovědi', me.answered && me.points_gained ? h('div', { class: 'big' }, '+' + me.points_gained + ' bodů') : null);
-  else box = h('div', { class: 'result neutral' }, me.answered ? '🗳️ Díky za hlas!' : '😴 Bez odpovědi');
+  if (me.was_correct === true) box = h('div', { class: 'result good' }, tr('🎉 Správně!'), h('div', { class: 'big' }, '+' + pointsText(me.points_gained)));
+  else if (me.was_correct === false) box = h('div', { class: 'result bad' }, me.answered ? tr('😅 Tentokrát ne') : tr('😴 Bez odpovědi'), me.answered && me.points_gained ? h('div', { class: 'big' }, '+' + pointsText(me.points_gained)) : null);
+  else box = h('div', { class: 'result neutral' }, me.answered ? tr('🗳️ Díky za hlas!') : tr('😴 Bez odpovědi'));
   const mine = me.choice || myLastChoice[q.index] || [];
   const isPoll = q.type === 'poll';
   const tiles = h('div', { class: 'tiles n' + q.options.length + (q.options.some(o => o.text !== null) ? ' txt' : '') + layoutClass(st), style: 'flex:0' },
@@ -237,7 +237,7 @@ function viewReveal(st) {
     q.text ? h('div', { class: 'qbox', style: 'margin-bottom:.8rem' }, h('div', { class: 'qtext', style: 'font-size:1.15rem' }, q.text)) : null,
     box,
     h('div', { class: 'p-center', style: 'flex:0;margin:.8rem 0' },
-      h('div', { class: 'big' }, me.rank + '. místo'), h('div', {}, me.score + ' bodů' + (me.streak > 1 ? ' · série ' + me.streak + '🔥' : ''))),
+      h('div', { class: 'big' }, placeText(me.rank)), h('div', {}, pointsText(me.score) + (me.streak > 1 ? tr(' · série {n}🔥', { n: me.streak }) : ''))),
     tiles,
     r.explanation ? h('div', { class: 'expl', style: 'margin-top:.8rem' }, r.explanation) : null);
 }
@@ -252,19 +252,19 @@ function lbList(st) {
 
 function viewBoard(st) {
   return h('div', { class: 'p-wrap' }, head(st),
-    h('div', { class: 'big', style: 'text-align:center;margin:.5rem 0' }, st.game.is_last ? '🏁 Konečné pořadí' : '📊 Průběžné pořadí'),
+    h('div', { class: 'big', style: 'text-align:center;margin:.5rem 0' }, st.game.is_last ? tr('🏁 Konečné pořadí') : tr('📊 Průběžné pořadí')),
     lbList(st),
-    h('div', { class: 'p-center', style: 'flex:0;margin-top:1rem' }, h('div', { class: 'big' }, 'Vy: ' + st.me.rank + '. místo'), h('div', {}, st.me.score + ' bodů')),
-    h('div', { class: 'p-center', style: 'flex:0;margin-top:1rem' }, st.game.is_last ? 'Za chvíli se vyhlásí vítěz…' : 'Čekejte na další otázku…'));
+    h('div', { class: 'p-center', style: 'flex:0;margin-top:1rem' }, h('div', { class: 'big' }, tr('Vy: {place}', { place: placeText(st.me.rank) })), h('div', {}, pointsText(st.me.score))),
+    h('div', { class: 'p-center', style: 'flex:0;margin-top:1rem' }, st.game.is_last ? tr('Za chvíli se vyhlásí vítěz…') : tr('Čekejte na další otázku…')));
 }
 
 function viewFinished(st) {
   const medal = st.me.rank === 1 ? '🥇' : st.me.rank === 2 ? '🥈' : st.me.rank === 3 ? '🥉' : '🏁';
   return h('div', { class: 'p-wrap' }, st.me.rank <= 3 ? confetti(46) : null, h('div', { class: 'p-center', style: 'flex:0;margin:1rem 0' },
-    h('div', { class: 'huge' }, medal), h('div', { class: 'big' }, 'Konec hry!'),
-    h('div', { class: 'big' }, st.me.rank + '. místo'), h('div', {}, st.me.score + ' bodů')),
+    h('div', { class: 'huge' }, medal), h('div', { class: 'big' }, tr('Konec hry!')),
+    h('div', { class: 'big' }, placeText(st.me.rank)), h('div', {}, pointsText(st.me.score))),
     lbList(st),
-    h('button', { class: 'btn sec', onclick: () => { store.clear(); sess = null; if (transport) transport.stop(); showJoin(''); } }, 'Připojit se k nové hře'));
+    h('button', { class: 'btn sec', onclick: () => { store.clear(); sess = null; if (transport) transport.stop(); showJoin(''); } }, tr('Připojit se k nové hře')));
 }
 
 /* ---------- pravidla hry (jen ke čtení) ---------- */
@@ -275,16 +275,16 @@ async function openRules() {
   const bg = h('div', { class: 'modal-bg', onclick: e => { if (e.target === bg) closeRules(); } });
   rulesBg = bg;
   document.body.append(bg);
-  const close = h('div', { class: 'foot' }, h('button', { class: 'sec', onclick: closeRules }, 'Zavřít'));
-  put(bg, h('div', { class: 'modal' }, h('div', { class: 'body' }, 'Načítám pravidla…'), close));
+  const close = h('div', { class: 'foot' }, h('button', { class: 'sec', onclick: closeRules }, tr('Zavřít')));
+  put(bg, h('div', { class: 'modal' }, h('div', { class: 'body' }, tr('Načítám pravidla…')), close));
   try {
     const r = await fetch('../api/rules.php?game=' + encodeURIComponent(sess.pin), { cache: 'no-store' });
     const d = await r.json();
-    if (!r.ok) throw new Error(d.message || 'Chyba ' + r.status);
-    put(bg, h('div', { class: 'modal' }, h('div', { class: 'body' }, h('h2', {}, '📋 Pravidla hry'),
+    if (!r.ok) throw new Error(d.message || tr('Chyba {status}', { status: r.status }));
+    put(bg, h('div', { class: 'modal' }, h('div', { class: 'body' }, h('h2', {}, tr('📋 Pravidla hry')),
       ruleGroups(d.defs, d.values, (def, val) => h('span', { class: 'rv' }, ruleText(def, val)))), close));
   } catch (e) {
-    put(bg, h('div', { class: 'modal' }, h('div', { class: 'body' }, 'Pravidla se nepodařilo načíst: ' + e.message), close));
+    put(bg, h('div', { class: 'modal' }, h('div', { class: 'body' }, tr('Pravidla se nepodařilo načíst: {error}', { error: e.message })), close));
   }
 }
 

@@ -3,6 +3,19 @@
 
 const SHAPES = ['▲', '◆', '●', '■', '★', '⬣'];
 
+/* ---------- texty závislé na jazyku (volat až po loadConfig / initI18n) ---------- */
+/** Anglická řadová číslovka číslicí: 1st, 2nd, 3rd, 4th, 11th, 21st. */
+function ordinalEn(n) {
+  const t = n % 100;
+  return n + (t >= 11 && t <= 13 ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' })[n % 10] || 'th');
+}
+/** „3. místo“ / „3rd place“ */
+function placeText(rank) { return tr('{n}. místo', { n: I18N.lang === 'en' ? ordinalEn(rank) : rank }); }
+/** „5 bodů“ / „1 point“, „5 points“ (v češtině se na telefonu vždy píše „bodů“). */
+function pointsText(n) { return I18N.lang === 'en' && n === 1 ? tr('{n} bod', { n }) : tr('{n} bodů', { n }); }
+/** Výchozí titulek stránky (když aplikace nemá vlastní název). */
+function pageTitle() { return document.body.classList.contains('host') ? tr('Kvíz – moderátor') : tr('Kvíz'); }
+
 function h(tag, props, ...kids) {
   const e = document.createElement(tag);
   for (const [k, v] of Object.entries(props || {})) {
@@ -148,9 +161,9 @@ async function postJson(url, body) {
   try {
     const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), credentials: 'same-origin' });
     const d = await r.json().catch(() => ({}));
-    return { ok: r.ok, status: r.status, data: d, message: d.message || (r.ok ? '' : 'Chyba ' + r.status) };
+    return { ok: r.ok, status: r.status, data: d, message: d.message || (r.ok ? '' : tr('Chyba {status}', { status: r.status })) };
   } catch (e) {
-    return { ok: false, status: 0, data: {}, message: 'Server neodpovídá.' };
+    return { ok: false, status: 0, data: {}, message: tr('Server neodpovídá.') };
   }
 }
 
@@ -163,7 +176,7 @@ function remainingMs(q, paused) {
 
 /** Hodnota pravidla jako čitelný text (ano/ne, text volby, číslo s jednotkou). */
 function ruleText(d, v) {
-  if (d.type === 'bool') return v ? 'ano' : 'ne';
+  if (d.type === 'bool') return v ? tr('ano') : tr('ne');
   if (d.type === 'select') return d.options[v] || String(v);
   return v === 0 && d.zero_label ? d.zero_label : v + (d.unit || '');
 }
@@ -178,7 +191,7 @@ function ruleGroups(defs, values, makeControl) {
     cur.rows.push(d);
   }
   return groups.map((g, i) => h('details', { class: 'rgroup', open: i === 0 },
-    h('summary', {}, g.name || 'Pravidla', h('span', { class: 'count' }, g.rows.length)),
+    h('summary', {}, g.name || tr('Pravidla'), h('span', { class: 'count' }, g.rows.length)),
     g.rows.map(d => h('div', { class: 'rule' },
       h('div', {}, h('strong', {}, d.label), h('div', { class: 'help' }, d.help)),
       makeControl(d, values[d.key])))));
@@ -196,9 +209,10 @@ function every(ms, fn) { fn(); const id = setInterval(fn, ms); return () => clea
 async function loadConfig(prefix) {
   try {
     const c = await fetch(prefix + 'api/config_public.php', { cache: 'no-store' }).then(r => r.json());
+    I18N.set(c.lang);   // jazyk musí být nastavený dřív, než se cokoli vykreslí
     document.documentElement.style.setProperty('--primary', c.color_primary);
     document.documentElement.style.setProperty('--accent', c.color_accent);
-    if (c.app_name) document.title = c.app_name;
+    document.title = c.app_name || pageTitle();
     return c;
-  } catch (e) { return { app_name: 'Kvíz', base_url: '' }; }
+  } catch (e) { return { app_name: tr('Kvíz'), base_url: '' }; }
 }

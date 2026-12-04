@@ -12,7 +12,7 @@ Http::run(function () {
         }
     }
     return Settings::forAdmin() + [
-        'categories' => Db::all('SELECT id,name FROM categories ORDER BY sort,name'),
-        'subs'       => Defaults::SUBCATEGORIES,   // nabídka podkategorií pro formulář generování
+        'categories' => Defaults::categoryList(),
+        'subs'       => Defaults::subcategories(),   // nabídka podkategorií pro formulář generování
     ];
 });

@@ -1,5 +1,5 @@
 <?php
-// GET ?pin=PIN&key=KLÍČ → CSV s výsledky hry (UTF-8 s BOM, oddělovač „;“ – otevře se rovnou v českém Excelu)
+// GET ?pin=PIN&key=KLÍČ → CSV s výsledky hry (UTF-8 s BOM; oddělovač „;“, v angličtině „,“ – otevře se rovnou v Excelu)
 require __DIR__ . '/../../src/bootstrap.php';
 $g = Game::requireHost(trim((string)($_GET['pin'] ?? '')), (string)($_GET['key'] ?? ''));
 $gid = (int)$g['id'];
@@ -21,16 +21,17 @@ foreach (Db::all('SELECT player_id, q_idx, points FROM responses WHERE game_id=?
     $pts[(int)$r['player_id']][(int)$r['q_idx']] = (int)$r['points'];
 }
 
-$file = 'vysledky-' . $g['pin'] . '.csv';
+$file = tr('vysledky') . '-' . $g['pin'] . '.csv';
+$sep = I18n::lang() === 'en' ? ',' : ';';
 header('Content-Type: text/csv; charset=utf-8');
 header('Content-Disposition: attachment; filename="' . $file . '"');
 header('Cache-Control: no-store');
 echo "\xEF\xBB\xBF";
-$head = ['Pořadí', 'Jméno', 'Celkem bodů'];
+$head = [tr('Pořadí'), tr('Jméno'), tr('Celkem bodů')];
 foreach ($qs as $q) {
     $head[] = ($q['idx'] + 1) . '. ' . mb_substr($q['text'], 0, 40);
 }
-echo implode(';', array_map('csv_cell', $head)), "\r\n";
+echo implode($sep, array_map('csv_cell', $head)), "\r\n";
 $rank = 0;
 $prev = null;
 foreach ($players as $i => $p) {
@@ -42,5 +43,5 @@ foreach ($players as $i => $p) {
     foreach ($qs as $q) {
         $row[] = $pts[(int)$p['id']][(int)$q['idx']] ?? 0;
     }
-    echo implode(';', array_map('csv_cell', $row)), "\r\n";
+    echo implode($sep, array_map('csv_cell', $row)), "\r\n";
 }

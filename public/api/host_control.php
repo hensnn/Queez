@@ -3,7 +3,7 @@
 require __DIR__ . '/../../src/bootstrap.php';
 Http::run(function () {
     if (Http::method() !== 'POST') {
-        Http::fail(405, 'method', 'Povolen je jen POST.');
+        Http::fail(405, 'method', tr('Povolen je jen POST.'));
     }
     $in = Http::input();
     $g = Game::requireHost(trim((string)($in['pin'] ?? '')), (string)($in['key'] ?? ''));

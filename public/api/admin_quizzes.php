@@ -15,9 +15,9 @@ Http::run(function () {
             return ['id' => Quiz::duplicate((int)($in['id'] ?? 0))];
         case 'import':
             if (!is_array($in['data'] ?? null)) {
-                throw new InvalidArgumentException('Chybí data k importu.');
+                throw new InvalidArgumentException(tr('Chybí data k importu.'));
             }
             return ['id' => Quiz::import($in['data'])];
     }
-    throw new InvalidArgumentException('Neznámá akce.');
+    throw new InvalidArgumentException(tr('Neznámá akce.'));
 });

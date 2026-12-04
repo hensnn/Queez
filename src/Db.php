@@ -37,16 +37,16 @@ final class Db
     {
         $head = (string)file_get_contents($uploaded, false, null, 0, 16);
         if ($head !== "SQLite format 3\0") {
-            throw new InvalidArgumentException('Soubor není SQLite databáze.');
+            throw new InvalidArgumentException(tr('Soubor není SQLite databáze.'));
         }
         $chk = new PDO('sqlite:' . $uploaded, null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
         if ($chk->query('PRAGMA integrity_check')->fetchColumn() !== 'ok') {
-            throw new InvalidArgumentException('Záloha je poškozená (kontrola integrity selhala).');
+            throw new InvalidArgumentException(tr('Záloha je poškozená (kontrola integrity selhala).'));
         }
         $tables = $chk->query("SELECT name FROM sqlite_master WHERE type='table'")->fetchAll(PDO::FETCH_COLUMN);
         foreach (['settings', 'quizzes', 'questions', 'games', 'players'] as $t) {
             if (!in_array($t, $tables, true)) {
-                throw new InvalidArgumentException('Soubor nevypadá jako záloha této aplikace (chybí tabulka ' . $t . ').');
+                throw new InvalidArgumentException(tr('Soubor nevypadá jako záloha této aplikace (chybí tabulka {table}).', ['table' => $t]));
             }
         }
         $chk = null;

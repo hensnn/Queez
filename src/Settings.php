@@ -23,6 +23,39 @@ Nepoužívej otázky, které se opírají o zastaralé nebo sporné informace.
 {existujici_otazky}
 TXT;
 
+    /** Výchozí šablona promptu v angličtině (stejné zástupné proměnné jako česká). */
+    public const DEFAULT_PROMPT_EN = <<<'TXT'
+You are a quiz question writer. Create {pocet} questions in this language: {jazyk}.
+Category: {kategorie}
+Topic details: {upresneni}
+Target audience: {cilova_skupina}
+Difficulty: {obtiznost} out of 5 (1 = very easy, 5 = very hard).
+Allowed question types: {typy_otazek}.
+For multiple-choice questions give exactly {pocet_odpovedi} options and mark the correct answer (or answers).
+Questions must be factually correct, unambiguous and interesting; wrong options must be plausible.
+Do not use questions that rely on outdated or disputed information.
+{existujici_otazky}
+TXT;
+
+    /** Výchozí texty, které závisí na jazyku aplikace (platí, dokud si je uživatel neupraví). */
+    private static function langDefaults(): array
+    {
+        return [
+            'app_name'      => tr('Kvíz'),
+            'gemini_prompt' => I18n::lang() === 'en' ? self::DEFAULT_PROMPT_EN : self::DEFAULT_PROMPT,
+        ];
+    }
+
+    /** Je to neupravená výchozí šablona promptu (v kterémkoli jazyce)? */
+    private static function isDefaultPrompt($v): bool
+    {
+        if (!is_string($v)) {
+            return false;
+        }
+        $norm = fn(string $s) => trim(str_replace("\r\n", "\n", $s));
+        return in_array($norm($v), [$norm(self::DEFAULT_PROMPT), $norm(self::DEFAULT_PROMPT_EN)], true);
+    }
+
     public static function tabs(): array
     {
         return [
@@ -53,10 +86,13 @@ TXT;
     {
         $d = [
             // ---- Obecné
+            'language' => ['tab' => 'general', 'type' => 'select', 'default' => 'cs',
+                'options' => ['cs' => 'Čeština', 'en' => 'English'],
+                'label' => 'Jazyk / Language', 'help' => 'Jazyk celé aplikace (hráči, moderátor, administrace, hlasatel i generování otázek). Obsah vašich kvízů se nepřekládá.'],
             'app_name' => ['tab' => 'general', 'type' => 'text', 'max' => 60, 'default' => 'Kvíz',
                 'label' => 'Název aplikace', 'help' => 'Zobrazuje se hráčům i na projektoru.'],
             'logo' => ['tab' => 'general', 'type' => 'image', 'default' => '',
-                'label' => 'Logo', 'help' => 'Volitelné. JPG, PNG nebo WebP.'],
+                'label' => 'Logo', 'help' => 'Volitelné. JPG, PNG nebo WebP. Velký obrázek se před nahráním sám zmenší (nejdelší strana 1000 px).'],
             'color_primary' => ['tab' => 'general', 'type' => 'color', 'default' => '#ff6b4a',
                 'label' => 'Hlavní barva', 'help' => 'Pozadí her a záhlaví. Vytvoří se z ní teplý přechod.'],
             'color_accent' => ['tab' => 'general', 'type' => 'color', 'default' => '#ffc233',
@@ -291,12 +327,17 @@ TXT;
         foreach ($defs as $k => $d) {
             $out[$k] = $d['default'];
         }
+        $out = array_replace($out, self::langDefaults());
         foreach (Db::all('SELECT key,value FROM settings') as $r) {
             if (!isset($defs[$r['key']])) {
                 continue;
             }
             try {
-                $out[$r['key']] = self::clean($defs[$r['key']], json_decode($r['value'], true));
+                $v = json_decode($r['value'], true);
+                if ($r['key'] === 'gemini_prompt' && self::isDefaultPrompt($v)) {
+                    continue;   // neupravená šablona → výchozí podle jazyka
+                }
+                $out[$r['key']] = self::clean($defs[$r['key']], $v);
             } catch (InvalidArgumentException $e) {
                 // poškozená hodnota → zůstane výchozí
             }
@@ -329,16 +370,18 @@ TXT;
             throw $e;
         }
         self::$cache = null;
+        I18n::reset();
     }
 
     public static function resetTab(string $tab): void
     {
         foreach (self::defs() as $k => $d) {
-            if ($d['tab'] === $tab) {
+            if ($d['tab'] === $tab && $k !== 'language') {   // jazyk obnovením výchozích hodnot neměníme
                 Db::exec('DELETE FROM settings WHERE key=?', [$k]);
             }
         }
         self::$cache = null;
+        I18n::reset();
     }
 
     /** Přepisy na úrovni kvízu: jen klíče označené 'quiz'. */
@@ -360,11 +403,14 @@ TXT;
     public static function clean(array $d, $v)
     {
         $label = $d['label'] ?? $d['key'];
+        if (($d['key'] ?? '') !== 'language') {   // popisek volby jazyka je dvojjazyčný
+            $label = tr($label);
+        }
         switch ($d['type']) {
             case 'int':
             case 'float':
                 if (!is_numeric($v)) {
-                    throw new InvalidArgumentException("Hodnota „{$label}“ musí být číslo.");
+                    throw new InvalidArgumentException(tr('Hodnota „{label}“ musí být číslo.', ['label' => $label]));
                 }
                 $n = $d['type'] === 'int' ? (int)round((float)$v) : round((float)$v, 2);
                 return max($d['min'], min($d['max'], $n));
@@ -372,18 +418,18 @@ TXT;
                 return filter_var($v, FILTER_VALIDATE_BOOLEAN);
             case 'select':
                 if (!is_string($v) || !isset($d['options'][$v])) {
-                    throw new InvalidArgumentException("Neplatná volba u „{$label}“.");
+                    throw new InvalidArgumentException(tr('Neplatná volba u „{label}“.', ['label' => $label]));
                 }
                 return $v;
             case 'color':
                 if (!is_string($v) || !preg_match('/^#[0-9a-fA-F]{6}$/', $v)) {
-                    throw new InvalidArgumentException("Neplatná barva u „{$label}“.");
+                    throw new InvalidArgumentException(tr('Neplatná barva u „{label}“.', ['label' => $label]));
                 }
                 return strtolower($v);
             case 'image':
                 $v = (string)$v;
                 if ($v !== '' && !Media::validName($v)) {
-                    throw new InvalidArgumentException("Neplatný obrázek u „{$label}“.");
+                    throw new InvalidArgumentException(tr('Neplatný obrázek u „{label}“.', ['label' => $label]));
                 }
                 return $v;
             case 'textarea':
@@ -393,12 +439,42 @@ TXT;
         }
     }
 
+    /**
+     * Definice jednoho nastavení v jazyce aplikace (pro výstup do UI). Definice v defs() zůstávají česky.
+     * Volba jazyka si nechává dvojjazyčný popisek a názvy jazyků.
+     */
+    public static function localize(array $d): array
+    {
+        if (I18n::lang() === 'cs') {
+            return $d;
+        }
+        $isLang = $d['key'] === 'language';
+        foreach (['label', 'help', 'unit', 'zero_label', 'group'] as $f) {
+            if (!empty($d[$f]) && !($isLang && $f === 'label')) {
+                $d[$f] = tr($d[$f]);
+            }
+        }
+        if (isset($d['options']) && !$isLang) {
+            $d['options'] = array_map(fn(string $o) => tr($o), $d['options']);
+        }
+        $defaults = self::langDefaults();
+        if (isset($defaults[$d['key']])) {
+            $d['default'] = $defaults[$d['key']];
+        }
+        return $d;
+    }
+
     /** Data pro admin UI. */
     public static function forAdmin(): array
     {
+        $tabs = array_map(function (array $t): array {
+            $t['title'] = tr($t['title']);
+            $t['note'] = $t['note'] === '' ? '' : tr($t['note']);
+            return $t;
+        }, self::tabs());
         return [
-            'tabs'   => self::tabs(),
-            'defs'   => array_values(self::defs()),
+            'tabs'   => $tabs,
+            'defs'   => array_map([self::class, 'localize'], array_values(self::defs())),
             'values' => self::all(),
         ];
     }
